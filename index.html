@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мій Простір — Планер та Фінанси</title>
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <!-- ВИСУВНЕ БІЧНЕ МЕНЮ -->
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+    <aside id="sidebar" class="sidebar" aria-label="Головне меню">
+        <div class="sidebar__header">
+            <span class="sidebar__logo">Мій простір</span>
+            <button id="close-menu-btn" class="icon-btn" type="button" aria-label="Закрити меню">✕</button>
+        </div>
+
+        <nav class="sidebar__nav">
+            <button class="nav-item active" data-tab="overview"> Огляд і Календар</button>
+            <button class="nav-item" data-tab="finance"> Фінанси та робочі зміни</button>
+            <button class="nav-item" data-tab="bills"> Обов'язкові платежі</button>
+            <button class="nav-item" data-tab="planner"> Планер та Покупки</button>
+            <button class="nav-item" data-tab="settings"> Категорії та Теги</button>
+        </nav>
+
+        <div class="sidebar__footer">
+            <button id="logout-btn" class="btn-outline" type="button" style="color: var(--danger);">🚪 Вийти з акаунту</button>
+        </div>
+    </aside>
+
+    <!-- ВЕРХНЯ ПАНЕЛЬ -->
+    <header class="topbar">
+        <div class="topbar__left">
+            <button id="open-menu-btn" class="icon-btn" type="button" aria-label="Відкрити меню">☰</button>
+            <div>
+                <h1 id="page-title">Огляд і Календар</h1>
+                <span class="muted" id="current-date-subtitle">2026-11</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- ПАНЕЛЬ БАЛАНСУ -->
+    <section class="kpi-grid" aria-label="Фінансовий баланс">
+        <article class="kpi-card">
+            <span class="kpi-card__label">Картка</span>
+            <strong class="kpi-card__value" id="balance-card">0 ₴</strong>
+        </article>
+        <article class="kpi-card">
+            <span class="kpi-card__label">Готівка</span>
+            <strong class="kpi-card__value" id="balance-cash">0 ₴</strong>
+        </article>
+        <article class="kpi-card">
+            <span class="kpi-card__label">Скарбничка</span>
+            <strong class="kpi-card__value text-accent" id="balance-savings">0 ₴</strong>
+        </article>
+        <article class="kpi-card kpi-card--highlight">
+            <span class="kpi-card__label">Чистий баланс за місяць</span>
+            <strong class="kpi-card__value text-success" id="net-profit">0 ₴</strong>
+        </article>
+    </section>
+
+    <!-- ОСНОВНИЙ КОНТЕЙНЕР РОЗДІЛІВ -->
+    <main class="container">
+
+        <!-- 1. ОГЛЯД І КАЛЕНДАР -->
+        <section id="tab-overview" class="tab-content active">
+            <div class="bento-grid">
+                <article class="panel">
+                    <div class="panel__header">
+                        <h2>Календар подій</h2>
+                        <div class="calendar-nav">
+                            <button id="prev-month" type="button">←</button>
+                            <span id="calendar-month-name" class="badge">Листопад 2026</span>
+                            <button id="next-month" type="button">→</button>
+                        </div>
+                    </div>
+                    <div id="calendar-grid" class="calendar-grid"></div>
+                    <div id="calendar-legend" class="calendar-legend"></div>
+                </article>
+
+                <article class="panel">
+                    <h2 id="selected-day-title">Обраний день</h2>
+                    <div id="day-details-box" class="day-details">
+                        <p class="muted">Обери день у календарі, щоб переглянути або додати запис.</p>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <!-- 2. ФІНАНСИ ТА ЗМІНИ -->
+        <section id="tab-finance" class="tab-content">
+            <div class="bento-grid">
+                <article class="panel">
+                    <h2>Додати дохід або робочу зміну</h2>
+                    <form id="income-form" class="stack-form">
+                        <div class="form-row">
+                            <input type="date" id="inc-date" required>
+                            <select id="inc-category" required></select>
+                        </div>
+                        <input type="text" id="inc-title" placeholder="Назва (напр. Зміна, Підробіток)" value="Робоча зміна" required>
+                        <div class="form-row">
+                            <input type="number" id="inc-amount" placeholder="Отримано всього (₴)" required>
+                            <input type="number" id="inc-extra" placeholder="Супутні витрати (їжа, таксі) ₴" value="0">
+                        </div>
+                        <select id="inc-wallet">
+                            <option value="cash">Зарахувати в: Готівка</option>
+                            <option value="card">Зарахувати на: Картка</option>
+                        </select>
+                        <button type="submit" class="btn-primary">+ Зберегти дохід</button>
+                    </form>
+                </article>
+
+                <article class="panel">
+                    <h2>Витрата або переказ у скарбничку</h2>
+                    <form id="expense-form" class="stack-form">
+                        <div class="form-row">
+                            <input type="date" id="exp-date" required>
+                            <select id="exp-type">
+                                <option value="expense">Витрата</option>
+                                <option value="transfer_to_savings">Відкласти в скарбничку</option>
+                            </select>
+                        </div>
+                        <input type="text" id="exp-title" placeholder="На що витратила / ціль накопичення" required>
+                        <div class="form-row">
+                            <input type="number" id="exp-amount" placeholder="Сума (₴)" required>
+                            <select id="exp-category"></select>
+                        </div>
+                        <select id="exp-wallet">
+                            <option value="card">Списати з: Картка</option>
+                            <option value="cash">Списати з: Готівка</option>
+                        </select>
+                        <button type="submit" class="btn-primary">Провести операцію</button>
+                    </form>
+                </article>
+            </div>
+
+            <article class="panel" style="margin-top: 20px;">
+                <h2>Історія операцій</h2>
+                <div id="transactions-list" class="items-list"></div>
+            </article>
+        </section>
+
+        <!-- 3. ОБОВ'ЯЗКОВІ ПЛАТЕЖІ -->
+        <section id="tab-bills" class="tab-content">
+            <div class="bento-grid">
+                <article class="panel">
+                    <h2>Додати регулярний платіж</h2>
+                    <form id="bill-form" class="stack-form">
+                        <input type="text" id="bill-title" placeholder="Назва (Квартира, Wi-Fi, YouTube, Манікюр, Розстрочка...)" required>
+                        <div class="form-row">
+                            <input type="number" id="bill-amount" placeholder="Сума (₴)" required>
+                            <input type="number" id="bill-day" min="1" max="31" placeholder="Число оплати (1-31)" required>
+                        </div>
+                        <div class="form-row">
+                            <select id="bill-category"></select>
+                            <select id="bill-wallet">
+                                <option value="card">Списувати з: Картка</option>
+                                <option value="cash">Списувати з: Готівка</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn-primary">+ Додати платіж у список</button>
+                    </form>
+                </article>
+
+                <article class="panel">
+                    <div class="panel__header">
+                        <h2>Обов'язковий фонд місяця</h2>
+                        <span id="bills-summary-badge" class="badge">0 / 0 ₴</span>
+                    </div>
+                    <div class="progress-track">
+                        <div id="bills-progress-fill" class="progress-fill"></div>
+                    </div>
+                    <div id="bills-list" class="items-list"></div>
+                </article>
+            </div>
+        </section>
+
+        <!-- 4. ПЛАНЕР ТА ПОКУПКИ -->
+        <section id="tab-planner" class="tab-content">
+            <!-- Перемикач горизонту планування (День / Тиждень / Місяць) -->
+            <div class="horizon-bar">
+                <button class="horizon-btn active" data-horizon="day">На День</button>
+                <button class="horizon-btn" data-horizon="week">На Тиждень</button>
+                <button class="horizon-btn" data-horizon="month">На Місяць</button>
+            </div>
+
+            <div class="bento-grid">
+                <!-- Справи та події -->
+                <article class="panel">
+                    <h2>Справи та регулярні активності</h2>
+                    <form id="plan-form" class="stack-form">
+                        <input type="text" id="plan-title" placeholder="Задача або подія (напр. Зал, Манікюр, 3D-урок)" required>
+                        <div class="form-row">
+                            <input type="date" id="plan-date" title="Дата для календаря (необов'язково)">
+                            <select id="plan-category"></select>
+                        </div>
+                        <button type="submit" class="btn-primary">+ Додати в планер</button>
+                    </form>
+                    <div id="plans-list" class="items-list"></div>
+                </article>
+
+                <!-- Список покупок -->
+                <article class="panel">
+                    <h2>Список покупок</h2>
+                    <form id="shopping-form" class="stack-form">
+                        <input type="text" id="shop-title" placeholder="Що потрібно купити" required>
+                        <div class="form-row">
+                            <input type="number" id="shop-price" placeholder="Орієнтовна ціна (₴)" value="0">
+                            <select id="shop-category"></select>
+                        </div>
+                        <button type="submit" class="btn-primary">+ Додати в покупки</button>
+                    </form>
+                    <div id="shopping-list" class="items-list"></div>
+                </article>
+            </div>
+        </section>
+
+        <!-- 5. НАЛАШТУВАННЯ КАТЕГОРІЙ ТА БАЛАНСІВ -->
+        <section id="tab-settings" class="tab-content">
+            <div class="bento-grid">
+                <article class="panel">
+                    <h2>Конструктор категорій і тегів</h2>
+                    <div class="form-row">
+                    <button type="button" class="btn-outline" onclick="setTheme('')">🌑 Темна</button>
+                    <button type="button" class="btn-outline" onclick="setTheme('cream')">🥛 Світла</button>
+                    <button type="button" class="btn-outline" onclick="setTheme('mocha')">🌸 Mocha</button>
+            </div>
+                    <form id="category-form" class="stack-form">
+                        <div class="form-row">
+                            <input type="text" id="cat-name" placeholder="Назва (напр. Манікюр, 3D, Таксі)" required>
+                            <input type="color" id="cat-color" value="#818cf8" title="Колір для календаря">
+                        </div>
+                        <button type="submit" class="btn-primary">+ Додати категорію</button>
+                    </form>
+                    <div id="categories-list" class="items-list"></div>
+                </article>
+
+                <article class="panel">
+                    <h2>Початкові залишки на рахунках</h2>
+                    <p class="muted">Вкажи суми, які вже є на старті ведення обліку.</p>
+                    <form id="init-balance-form" class="stack-form">
+                        <label class="muted">На картці (₴):
+                            <input type="number" id="init-card" value="0">
+                        </label>
+                        <label class="muted">В готівці (₴):
+                            <input type="number" id="init-cash" value="0">
+                        </label>
+                        <label class="muted">У скарбничці (₴):
+                            <input type="number" id="init-savings" value="0">
+                        </label>
+                        <button type="submit" class="btn-primary">Оновити стартові баланси</button>
+                    </form>
+                </article>
+            </div>
+        </section>
+
+    </main>
+<!-- УНІВЕРСАЛЬНЕ МОДАЛЬНЕ ВІКНО РЕДАГУВАННЯ -->
+<dialog id="edit-modal" class="modal">
+    <form id="edit-form" class="stack-form">
+        <div class="panel__header">
+            <h2 id="edit-modal-title">Редагувати запис</h2>
+            <button type="button" id="close-modal-btn" class="delete-btn">✕</button>
+        </div>
+        
+        <input type="hidden" id="edit-collection">
+        <input type="hidden" id="edit-id">
+
+        <label class="muted">Назва:
+            <input type="text" id="edit-title" required>
+        </label>
+
+        <div class="form-row" id="edit-money-row">
+            <label class="muted">Сума (₴):
+                <input type="number" id="edit-amount">
+            </label>
+            <label class="muted" id="edit-extra-wrap">Додаткові витрати (₴):
+                <input type="number" id="edit-extra">
+            </label>
+        </div>
+
+        <div class="form-row">
+            <label class="muted" id="edit-date-wrap">Дата / Число:
+                <input type="text" id="edit-date">
+            </label>
+            <label class="muted">Категорія:
+                <select id="edit-category"></select>
+            </label>
+        </div>
+
+        <button type="submit" class="btn-primary">Зберегти зміни</button>
+    </form>
+</dialog>
+<!-- ЕКРАН АВТОРИЗАЦІЇ -->
+<div id="auth-screen" class="auth-overlay">
+    <article class="panel auth-card">
+        <h2 style="text-align: center;"> Вхід у Фінансовий Трекер</h2>
+        <p class="muted" style="text-align: center;">Введи email та пароль, які ти створила у Firebase</p>
+        <form id="login-form" class="stack-form">
+            <input type="email" id="login-email" placeholder="Email" required>
+            <input type="password" id="login-password" placeholder="Пароль" required>
+            <p id="login-error" class="text-danger" style="font-size: 0.85rem; display: none;"></p>
+            <button type="submit" class="btn-primary">Увійти</button>
+        </form>
+    </article>
+</div>
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>

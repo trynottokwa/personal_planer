@@ -1,0 +1,524 @@
+import { state, saveState, calculateBalances, initCloudSync, loginUser, logoutUser } from './state.js';
+import { renderCalendar, renderLegend } from './calendar.js';
+
+const now = new Date();
+let currentYear = now.getFullYear();
+let currentMonth = now.getMonth();
+const todayStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+let selectedDate = todayStr;
+let activeHorizon = 'day';
+
+document.getElementById('inc-date').value = todayStr;
+document.getElementById('exp-date').value = todayStr;
+document.getElementById('plan-date').value = todayStr;
+
+// --- 1. ВИСУВНЕ МЕНЮ ТА ВКЛАДКИ ---
+const sidebar = document.getElementById('sidebar');
+const overlay = document.getElementById('sidebar-overlay');
+const navItems = document.querySelectorAll('.nav-item');
+const tabContents = document.querySelectorAll('.tab-content');
+const pageTitle = document.getElementById('page-title');
+
+function toggleMenu(isOpen) {
+    sidebar.classList.toggle('open', isOpen);
+    overlay.classList.toggle('open', isOpen);
+}
+
+document.getElementById('open-menu-btn').addEventListener('click', () => toggleMenu(true));
+document.getElementById('close-menu-btn').addEventListener('click', () => toggleMenu(false));
+overlay.addEventListener('click', () => toggleMenu(false));
+
+navItems.forEach(btn => {
+    btn.addEventListener('click', () => {
+        const targetTab = btn.dataset.tab;
+        navItems.forEach(item => item.classList.remove('active'));
+        btn.classList.add('active');
+        tabContents.forEach(section => section.classList.toggle('active', section.id === `tab-${targetTab}`));
+        pageTitle.textContent = btn.textContent.replace(/^[^\s]+\s/, '');
+        toggleMenu(false);
+    });
+});
+
+// --- 2. НАВІГАЦІЯ КАЛЕНДАРЯ ---
+document.getElementById('prev-month').addEventListener('click', () => {
+    currentMonth--;
+    if (currentMonth < 0) { currentMonth = 11; currentYear--; }
+    refreshUI();
+});
+
+document.getElementById('next-month').addEventListener('click', () => {
+    currentMonth++;
+    if (currentMonth > 11) { currentMonth = 0; currentYear++; }
+    refreshUI();
+});
+
+// --- 3. ОБРОБНИКИ ФОРМ ---
+document.getElementById('category-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = document.getElementById('cat-name').value.trim();
+    const color = document.getElementById('cat-color').value;
+    if (!name) return;
+    state.categories.push({ id: 'cat_' + Date.now(), name, color });
+    e.target.reset();
+    saveState();
+    refreshUI();
+});
+
+document.getElementById('init-balance-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.initialBalances.card = Number(document.getElementById('init-card').value) || 0;
+    state.initialBalances.cash = Number(document.getElementById('init-cash').value) || 0;
+    state.initialBalances.savings = Number(document.getElementById('init-savings').value) || 0;
+    saveState();
+    refreshUI();
+});
+
+document.getElementById('income-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.transactions.unshift({
+        id: Date.now(),
+        date: document.getElementById('inc-date').value,
+        type: 'income',
+        categoryId: document.getElementById('inc-category').value,
+        title: document.getElementById('inc-title').value.trim(),
+        amount: Number(document.getElementById('inc-amount').value),
+        extraCosts: Number(document.getElementById('inc-extra').value) || 0,
+        wallet: document.getElementById('inc-wallet').value
+    });
+    e.target.reset();
+    document.getElementById('inc-date').value = todayStr;
+    saveState();
+    refreshUI();
+});
+
+document.getElementById('expense-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.transactions.unshift({
+        id: Date.now(),
+        date: document.getElementById('exp-date').value,
+        type: document.getElementById('exp-type').value,
+        categoryId: document.getElementById('exp-category').value,
+        title: document.getElementById('exp-title').value.trim(),
+        amount: Number(document.getElementById('exp-amount').value),
+        wallet: document.getElementById('exp-wallet').value
+    });
+    e.target.reset();
+    document.getElementById('exp-date').value = todayStr;
+    saveState();
+    refreshUI();
+});
+
+document.getElementById('bill-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.bills.push({
+        id: Date.now(),
+        title: document.getElementById('bill-title').value.trim(),
+        amount: Number(document.getElementById('bill-amount').value),
+        dueDay: Number(document.getElementById('bill-day').value),
+        categoryId: document.getElementById('bill-category').value,
+        wallet: document.getElementById('bill-wallet').value,
+        paidMonths: []
+    });
+    e.target.reset();
+    saveState();
+    refreshUI();
+});
+
+document.querySelectorAll('.horizon-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.horizon-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeHorizon = btn.dataset.horizon;
+        refreshUI();
+    });
+});
+
+document.getElementById('plan-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.plans.unshift({
+        id: Date.now(),
+        horizon: activeHorizon,
+        title: document.getElementById('plan-title').value.trim(),
+        date: document.getElementById('plan-date').value || '',
+        categoryId: document.getElementById('plan-category').value,
+        done: false
+    });
+    e.target.reset();
+    document.getElementById('plan-date').value = todayStr;
+    saveState();
+    refreshUI();
+});
+
+document.getElementById('shopping-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.shopping.unshift({
+        id: Date.now(),
+        horizon: activeHorizon,
+        title: document.getElementById('shop-title').value.trim(),
+        estPrice: Number(document.getElementById('shop-price').value) || 0,
+        categoryId: document.getElementById('shop-category').value,
+        bought: false
+    });
+    e.target.reset();
+    saveState();
+    refreshUI();
+});
+
+// --- 4. ДІЇ З ЕЛЕМЕНТАМИ ---
+window.deleteCategory = (id) => {
+    state.categories = state.categories.filter(c => c.id !== id);
+    saveState(); refreshUI();
+};
+
+window.deleteTransaction = (id) => {
+    state.transactions = state.transactions.filter(t => t.id !== id);
+    saveState(); refreshUI();
+};
+
+window.deleteBill = (id) => {
+    state.bills = state.bills.filter(b => b.id !== id);
+    saveState(); refreshUI();
+};
+
+window.toggleBillPaid = (id, yearMonth) => {
+    const bill = state.bills.find(b => b.id === id);
+    if (!bill) return;
+    if (!bill.paidMonths) bill.paidMonths = [];
+    if (bill.paidMonths.includes(yearMonth)) {
+        bill.paidMonths = bill.paidMonths.filter(m => m !== yearMonth);
+    } else {
+        bill.paidMonths.push(yearMonth);
+    }
+    saveState(); refreshUI();
+};
+
+window.togglePlan = (id) => {
+    const p = state.plans.find(item => item.id === id);
+    if (p) p.done = !p.done;
+    saveState(); refreshUI();
+};
+
+window.deletePlan = (id) => {
+    state.plans = state.plans.filter(item => item.id !== id);
+    saveState(); refreshUI();
+};
+
+window.toggleShop = (id) => {
+    const s = state.shopping.find(item => item.id === id);
+    if (s) s.bought = !s.bought;
+    saveState(); refreshUI();
+};
+
+window.deleteShop = (id) => {
+    state.shopping = state.shopping.filter(item => item.id !== id);
+    saveState(); refreshUI();
+};
+
+window.buyAndCharge = (id) => {
+    const item = state.shopping.find(s => s.id === id);
+    if (!item) return;
+    item.bought = true;
+    if (item.estPrice > 0) {
+        state.transactions.unshift({
+            id: Date.now(),
+            date: todayStr,
+            type: 'expense',
+            categoryId: item.categoryId,
+            title: `Покупка: ${item.title}`,
+            amount: item.estPrice,
+            wallet: 'card'
+        });
+    }
+    saveState();
+    refreshUI();
+};
+
+// --- 5. РЕНДЕР УСІХ СПИСКІВ ---
+function renderAllLists(yearMonth) {
+    const optionsHtml = state.categories
+        .map(c => `<option value="${c.id}">${c.name}</option>`)
+        .join('');
+    ['inc-category', 'exp-category', 'bill-category', 'plan-category', 'shop-category'].forEach(selectId => {
+        const el = document.getElementById(selectId);
+        if (el) el.innerHTML = optionsHtml;
+    });
+
+    document.getElementById('categories-list').innerHTML = state.categories.map(c => `
+        <div class="list-item">
+            <div class="list-item__left">
+                <span class="dot" style="background:${c.color}; width:12px; height:12px;"></span>
+                <strong>${c.name}</strong>
+            </div>
+            <button class="delete-btn" onclick="deleteCategory('${c.id}')">✕</button>
+        </div>
+    `).join('');
+
+    document.getElementById('init-card').value = state.initialBalances.card;
+    document.getElementById('init-cash').value = state.initialBalances.cash;
+    document.getElementById('init-savings').value = state.initialBalances.savings;
+
+    const txList = document.getElementById('transactions-list');
+    txList.innerHTML = state.transactions.length ? state.transactions.map(tx => {
+        const cat = state.categories.find(c => c.id === tx.categoryId);
+        const walletLabel = tx.wallet === 'card' ? 'Картка' : 'Готівка';
+        let amountHtml = '';
+        if (tx.type === 'income') {
+            const net = tx.amount - (tx.extraCosts || 0);
+            amountHtml = `<span class="text-success">+${net} ₴</span> <small class="muted">(${tx.amount} - ${tx.extraCosts})</small>`;
+        } else if (tx.type === 'transfer_to_savings') {
+            amountHtml = `<span class="text-accent">→ Скарбничка: ${tx.amount} ₴</span>`;
+        } else {
+            amountHtml = `<span class="text-danger">-${tx.amount} ₴</span>`;
+        }
+        return `
+            <div class="list-item">
+                <div class="list-item__left">
+                    <span class="dot" style="background:${cat ? cat.color : '#888'}; width:10px; height:10px;"></span>
+                    <div>
+                        <strong>${tx.title}</strong>
+                        <div class="muted" style="font-size:0.8rem;">${tx.date} • ${walletLabel}</div>
+                    </div>
+                </div>
+                <div class="list-item__left">
+                    <div>${amountHtml}</div>
+                    <button class="delete-btn" onclick="openEditModal('transactions', ${tx.id})">✎</button>
+                    <button class="delete-btn" onclick="deleteTransaction(${tx.id})">✕</button>
+                </div>
+            </div>
+        `;
+    }).join('') : `<p class="muted">Операцій поки немає.</p>`;
+
+    const totalBills = state.bills.reduce((sum, b) => sum + b.amount, 0);
+    const paidBills = state.bills
+        .filter(b => b.paidMonths && b.paidMonths.includes(yearMonth))
+        .reduce((sum, b) => sum + b.amount, 0);
+
+    document.getElementById('bills-summary-badge').textContent = `Сплачено: ${paidBills} / ${totalBills} ₴`;
+    const pct = totalBills > 0 ? Math.round((paidBills / totalBills) * 100) : 0;
+    document.getElementById('bills-progress-fill').style.width = `${pct}%`;
+
+    document.getElementById('bills-list').innerHTML = state.bills.length ? state.bills.map(bill => {
+        const isPaid = bill.paidMonths && bill.paidMonths.includes(yearMonth);
+        const cat = state.categories.find(c => c.id === bill.categoryId);
+        return `
+            <div class="list-item ${isPaid ? 'is-done' : ''}">
+                <div class="list-item__left">
+                    <input type="checkbox" class="checkbox-custom" ${isPaid ? 'checked' : ''} onchange="toggleBillPaid(${bill.id}, '${yearMonth}')">
+                    <span class="dot" style="background:${cat ? cat.color : '#fbbf24'}; width:10px; height:10px;"></span>
+                    <div>
+                        <strong>${bill.title}</strong>
+                        <div class="muted" style="font-size:0.8rem;">До ${bill.dueDay}-го числа • ${bill.wallet === 'cash' ? 'Готівка' : 'Картка'}</div>
+                    </div>
+                </div>
+                <div class="list-item__left">
+                    <strong>${bill.amount} ₴</strong>
+                    <button class="delete-btn" onclick="openEditModal('bills', ${bill.id})">✎</button>
+                    <button class="delete-btn" onclick="deleteBill(${bill.id})">✕</button>
+                </div>
+            </div>
+        `;
+    }).join('') : `<p class="muted">Додай перший регулярний платіж зліва.</p>`;
+
+    const filteredPlans = state.plans.filter(p => p.horizon === activeHorizon);
+    document.getElementById('plans-list').innerHTML = filteredPlans.length ? filteredPlans.map(plan => {
+        const cat = state.categories.find(c => c.id === plan.categoryId);
+        return `
+            <div class="list-item ${plan.done ? 'is-done' : ''}">
+                <div class="list-item__left">
+                    <input type="checkbox" class="checkbox-custom" ${plan.done ? 'checked' : ''} onchange="togglePlan(${plan.id})">
+                    <span class="dot" style="background:${cat ? cat.color : '#818cf8'}; width:10px; height:10px;"></span>
+                    <div>
+                        <strong>${plan.title}</strong>
+                        ${plan.date ? `<div class="muted" style="font-size:0.8rem;">📅 ${plan.date}</div>` : ''}
+                    </div>
+                </div>
+                <div>
+                    <button class="delete-btn" onclick="openEditModal('plans', ${plan.id})">✎</button>
+                    <button class="delete-btn" onclick="deletePlan(${plan.id})">✕</button>
+                </div>
+            </div>
+        `;
+    }).join('') : `<p class="muted">На цей період задач поки немає.</p>`;
+
+    const filteredShop = state.shopping.filter(s => s.horizon === activeHorizon);
+    document.getElementById('shopping-list').innerHTML = filteredShop.length ? filteredShop.map(item => `
+        <div class="list-item ${item.bought ? 'is-done' : ''}">
+            <div class="list-item__left">
+                <input type="checkbox" class="checkbox-custom" ${item.bought ? 'checked' : ''} onchange="toggleShop(${item.id})">
+                <div>
+                    <strong>${item.title}</strong>
+                    ${item.estPrice > 0 ? `<div class="muted" style="font-size:0.8rem;">~${item.estPrice} ₴</div>` : ''}
+                </div>
+            </div>
+            <div class="list-item__left">
+                ${!item.bought && item.estPrice > 0 ? `<button class="btn-mini" onclick="buyAndCharge(${item.id})">Списати у витрати</button>` : ''}
+                <button class="delete-btn" onclick="openEditModal('shopping', ${item.id})">✎</button>
+                <button class="delete-btn" onclick="deleteShop(${item.id})">✕</button>
+            </div>
+        </div>
+    `).join('') : `<p class="muted">Список покупок порожній.</p>`;
+}
+
+function renderDayDetails(dateStr) {
+    const titleEl = document.getElementById('selected-day-title');
+    const boxEl = document.getElementById('day-details-box');
+    const dayNumber = Number(dateStr.split('-')[2]);
+
+    titleEl.textContent = `Події на ${dateStr}`;
+
+    const dayTx = state.transactions.filter(t => t.date === dateStr);
+    const dayPlans = state.plans.filter(p => p.date === dateStr);
+    const dayBills = state.bills.filter(b => Number(b.dueDay) === dayNumber);
+
+    if (!dayTx.length && !dayPlans.length && !dayBills.length) {
+        boxEl.innerHTML = `<p class="muted">На цю дату поки немає записів.</p>`;
+        return;
+    }
+
+    let html = '<div class="items-list">';
+    dayTx.forEach(tx => {
+        const net = tx.type === 'income' ? tx.amount - (tx.extraCosts || 0) : -tx.amount;
+        const colorClass = tx.type === 'transfer_to_savings' ? 'text-accent' : (net >= 0 ? 'text-success' : 'text-danger');
+        html += `<div class="list-item">
+            <strong>${tx.title}</strong>
+            <span class="${colorClass}">${tx.type === 'transfer_to_savings' ? 'У скарбничку: ' + tx.amount : (net >= 0 ? '+' : '') + net} ₴</span>
+        </div>`;
+    });
+    dayPlans.forEach(p => {
+        html += `<div class="list-item"><span>📌 ${p.title}</span></div>`;
+    });
+    dayBills.forEach(b => {
+        html += `<div class="list-item" style="border: 1px solid var(--warning);"><span>🔄 Оплата: ${b.title} — <strong>${b.amount} ₴</strong></span></div>`;
+    });
+    html += '</div>';
+    boxEl.innerHTML = html;
+}
+
+// --- 6. ГОЛОВНЕ ОНОВЛЕННЯ ІНТЕРФЕЙСУ ---
+export function refreshUI() {
+    const yearMonth = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
+    document.getElementById('current-date-subtitle').textContent = yearMonth;
+
+    const balances = calculateBalances(yearMonth);
+    document.getElementById('balance-card').textContent = `${balances.card} ₴`;
+    document.getElementById('balance-cash').textContent = `${balances.cash} ₴`;
+    document.getElementById('balance-savings').textContent = `${balances.savings} ₴`;
+    document.getElementById('net-profit').textContent = `${balances.netProfit} ₴`;
+
+    renderLegend();
+    renderAllLists(yearMonth);
+    renderCalendar(currentYear, currentMonth, selectedDate, (newDate) => {
+        selectedDate = newDate;
+        refreshUI();
+    });
+    renderDayDetails(selectedDate);
+}
+
+// --- 7. МОДАЛЬНЕ ВІКНО РЕДАГУВАННЯ ---
+const editModal = document.getElementById('edit-modal');
+document.getElementById('close-modal-btn').addEventListener('click', () => editModal.close());
+editModal.addEventListener('click', (e) => {
+    if (e.target === editModal) editModal.close();
+});
+
+window.openEditModal = (collection, id) => {
+    const item = state[collection].find(el => el.id === id);
+    if (!item) return;
+
+    document.getElementById('edit-collection').value = collection;
+    document.getElementById('edit-id').value = id;
+    document.getElementById('edit-title').value = item.title;
+
+    document.getElementById('edit-category').innerHTML = state.categories
+        .map(c => `<option value="${c.id}" ${c.id === item.categoryId ? 'selected' : ''}>${c.name}</option>`)
+        .join('');
+
+    const moneyRow = document.getElementById('edit-money-row');
+    const extraWrap = document.getElementById('edit-extra-wrap');
+    const dateInput = document.getElementById('edit-date');
+
+    if (collection === 'transactions') {
+        moneyRow.style.display = 'flex';
+        document.getElementById('edit-amount').value = item.amount;
+        extraWrap.style.display = item.type === 'income' ? 'block' : 'none';
+        document.getElementById('edit-extra').value = item.extraCosts || 0;
+        dateInput.type = 'date';
+        dateInput.value = item.date;
+    } else if (collection === 'bills') {
+        moneyRow.style.display = 'flex';
+        extraWrap.style.display = 'none';
+        document.getElementById('edit-amount').value = item.amount;
+        dateInput.type = 'number';
+        dateInput.value = item.dueDay;
+    } else if (collection === 'plans') {
+        moneyRow.style.display = 'none';
+        dateInput.type = 'date';
+        dateInput.value = item.date || '';
+    } else if (collection === 'shopping') {
+        moneyRow.style.display = 'flex';
+        extraWrap.style.display = 'none';
+        document.getElementById('edit-amount').value = item.estPrice || 0;
+        dateInput.type = 'text';
+        dateInput.value = item.horizon;
+    }
+
+    editModal.showModal();
+};
+
+document.getElementById('edit-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const collection = document.getElementById('edit-collection').value;
+    const id = Number(document.getElementById('edit-id').value);
+    const item = state[collection].find(el => el.id === id);
+    if (!item) return;
+
+    item.title = document.getElementById('edit-title').value.trim();
+    item.categoryId = document.getElementById('edit-category').value;
+
+    if (collection === 'transactions') {
+        item.amount = Number(document.getElementById('edit-amount').value);
+        if (item.type === 'income') item.extraCosts = Number(document.getElementById('edit-extra').value) || 0;
+        item.date = document.getElementById('edit-date').value;
+    } else if (collection === 'bills') {
+        item.amount = Number(document.getElementById('edit-amount').value);
+        item.dueDay = Number(document.getElementById('edit-date').value);
+    } else if (collection === 'plans') {
+        item.date = document.getElementById('edit-date').value;
+    } else if (collection === 'shopping') {
+        item.estPrice = Number(document.getElementById('edit-amount').value) || 0;
+    }
+
+    editModal.close();
+    saveState();
+    refreshUI();
+});
+
+// --- 8. АВТОРИЗАЦІЯ ТА ЗАПУСК ХМАРНОЇ СИНХРОНІЗАЦІЇ ---
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('login-email').value.trim();
+    const password = document.getElementById('login-password').value;
+    const errEl = document.getElementById('login-error');
+    errEl.style.display = 'none';
+
+    try {
+        await loginUser(email, password);
+    } catch (err) {
+        errEl.textContent = 'Невірний email або пароль.';
+        errEl.style.display = 'block';
+    }
+});
+
+document.getElementById('logout-btn').addEventListener('click', () => {
+    logoutUser();
+    toggleMenu(false);
+});
+
+initCloudSync(
+    (user) => {
+        document.getElementById('auth-screen').classList.toggle('hidden', Boolean(user));
+    },
+    () => {
+        refreshUI();
+    }
+);
