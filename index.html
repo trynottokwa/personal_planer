@@ -125,7 +125,7 @@
                         <input type="text" id="inc-title" placeholder="Назва (напр. Зміна, Підробіток)" value="Робоча зміна" required>
                         <div class="form-row">
                             <input type="number" step="0.01" min="0" id="inc-amount" placeholder="Отримано всього (₴)" required>
-                            <input type="number" step="0.01" min="0" id="inc-extra" placeholder="Супутні витрати (їжа, таксі) ₴" value="0">
+                            <input type="number" step="0.01" min="0" id="inc-extra" placeholder="Супутні витрати (їжа, таксі) ₴">
                         </div>
                         <select id="inc-wallet">
                             <option value="cash">Зарахувати в: Готівка</option>
@@ -230,7 +230,7 @@
                     <form id="shopping-form" class="stack-form">
                         <input type="text" id="shop-title" placeholder="Що потрібно купити" required>
                         <div class="form-row">
-                            <input type="number" step="0.01" min="0" id="shop-price" placeholder="Орієнтовна ціна (₴)" value="0">
+                            <input type="number" step="0.01" min="0" id="shop-price" placeholder="Орієнтовна ціна (₴)">
                             <select id="shop-category"></select>
                         </div>
                         <button type="submit" class="btn-primary">+ Додати в покупки</button>
@@ -264,17 +264,17 @@
                     <h2>Початкові залишки на рахунках</h2>
                     <p class="muted">Вкажи суми, які вже є на старті ведення обліку (можна з копійками).</p>
                     <form id="init-balance-form" class="stack-form">
-                        <label class="muted">На картці (₴):
-                            <input type="number" step="0.01" id="init-card" value="0">
-                        </label>
-                        <label class="muted">В готівці (₴):
-                            <input type="number" step="0.01" id="init-cash" value="0">
-                        </label>
-                        <label class="muted">У скарбничці (₴):
-                            <input type="number" step="0.01" id="init-savings" value="0">
-                        </label>
-                        <button type="submit" class="btn-primary">Оновити стартові баланси</button>
-                    </form>
+    <label class="muted">На картці (₴):
+        <input type="number" step="0.01" id="init-card" value="0" disabled>
+    </label>
+    <label class="muted">В готівці (₴):
+        <input type="number" step="0.01" id="init-cash" value="0" disabled>
+    </label>
+    <label class="muted">У скарбничці (₴):
+        <input type="number" step="0.01" id="init-savings" value="0" disabled>
+    </label>
+    <button type="submit" id="init-balance-btn" class="btn-outline"> Розблокувати для зміни</button>
+</form>
                 </article>
             </div>
         </section>

@@ -93,11 +93,29 @@ document.getElementById('category-form').addEventListener('submit', (e) => {
     refreshUI();
 });
 
+const initBalanceInputs = ['init-card', 'init-cash', 'init-savings'].map(id => document.getElementById(id));
+const initBalanceBtn = document.getElementById('init-balance-btn');
+let isInitUnlocked = false;
+
+function setInitBalancesLocked(locked) {
+    isInitUnlocked = !locked;
+    initBalanceInputs.forEach(inp => inp.disabled = locked);
+    initBalanceBtn.textContent = locked ? ' Розблокувати для зміни' : '💾 Зберегти стартові баланси';
+    initBalanceBtn.className = locked ? 'btn-outline' : 'btn-primary';
+}
+setInitBalancesLocked(true);
+
 document.getElementById('init-balance-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!isInitUnlocked) {
+        setInitBalancesLocked(false);
+        initBalanceInputs[0].focus();
+        return;
+    }
     state.initialBalances.card = roundMoney(document.getElementById('init-card').value);
     state.initialBalances.cash = roundMoney(document.getElementById('init-cash').value);
     state.initialBalances.savings = roundMoney(document.getElementById('init-savings').value);
+    setInitBalancesLocked(true);
     saveState();
     refreshUI();
 });
@@ -280,13 +298,26 @@ window.buyAndCharge = (id) => {
 
 // --- 6. РЕНДЕР УСІХ СПИСКІВ ---
 function renderAllLists(yearMonth) {
-    const optionsHtml = state.categories
-        .map(c => `<option value="${c.id}">${c.name}</option>`)
-        .join('');
-    ['inc-category', 'exp-category', 'bill-category', 'plan-category', 'shop-category', 'quick-exp-category'].forEach(selectId => {
-        const el = document.getElementById(selectId);
-        if (el) el.innerHTML = optionsHtml;
-    });
+    const defaultCategoryBySelect = {
+    'inc-category': 'cat_shift',
+    'bill-category': 'cat_bills',
+    'exp-category': 'cat_food',
+    'quick-exp-category': 'cat_food',
+    'shop-category': 'cat_food',
+    'plan-category': 'cat_sport'
+};
+
+Object.entries(defaultCategoryBySelect).forEach(([selectId, defaultCatId]) => {
+    const el = document.getElementById(selectId);
+    if (!el) return;
+    const prevValue = el.value;
+    el.innerHTML = optionsHtml;
+    if (prevValue && state.categories.some(c => c.id === prevValue)) {
+        el.value = prevValue;
+    } else if (state.categories.some(c => c.id === defaultCatId)) {
+        el.value = defaultCatId;
+    }
+});
 
     document.getElementById('categories-list').innerHTML = state.categories.map(c => `
         <div class="list-item">
