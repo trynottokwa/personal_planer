@@ -82,6 +82,17 @@ document.getElementById('quick-expense-form').addEventListener('submit', (e) => 
     refreshUI();
 });
 
+document.getElementById('category-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = document.getElementById('cat-name').value.trim();
+    const color = document.getElementById('cat-color').value;
+    if (!name) return;
+    state.categories.push({ id: 'cat_' + Date.now(), name, color });
+    e.target.reset();
+    saveState();
+    refreshUI();
+});
+
 document.getElementById('init-balance-form').addEventListener('submit', (e) => {
     e.preventDefault();
     state.initialBalances.card = roundMoney(document.getElementById('init-card').value);
@@ -273,9 +284,9 @@ function renderAllLists(yearMonth) {
         .map(c => `<option value="${c.id}">${c.name}</option>`)
         .join('');
     ['inc-category', 'exp-category', 'bill-category', 'plan-category', 'shop-category', 'quick-exp-category'].forEach(selectId => {
-    const el = document.getElementById(selectId);
-    if (el) el.innerHTML = optionsHtml;
-});
+        const el = document.getElementById(selectId);
+        if (el) el.innerHTML = optionsHtml;
+    });
 
     document.getElementById('categories-list').innerHTML = state.categories.map(c => `
         <div class="list-item">
@@ -424,7 +435,7 @@ function renderDayDetails(dateStr) {
     }
 
     let html = '<div class="items-list">';
-   dayTx.forEach(tx => {
+    dayTx.forEach(tx => {
         let badgeHtml = '';
         if (tx.type === 'income') {
             const net = roundMoney(tx.amount - (tx.extraCosts || 0));

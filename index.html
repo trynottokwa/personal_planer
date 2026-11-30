@@ -90,47 +90,65 @@
             </article>
 
             <div class="bento-grid">
+                <article class="panel">
+                    <div class="panel__header">
+                        <h2>Календар подій</h2>
+                        <div class="calendar-nav">
+                            <button id="prev-month" type="button">←</button>
+                            <span id="calendar-month-name" class="badge">Листопад 2026</span>
+                            <button id="next-month" type="button">→</button>
+                        </div>
+                    </div>
+                    <div id="calendar-grid" class="calendar-grid"></div>
+                    <div id="calendar-legend" class="calendar-legend"></div>
+                </article>
+
+                <article class="panel">
+                    <h2 id="selected-day-title">Обраний день</h2>
+                    <div id="day-details-box" class="day-details">
+                        <p class="muted">Обери день у календарі, щоб переглянути або додати запис.</p>
+                    </div>
+                </article>
+            </div>
+        </section>
 
         <!-- 2. ФІНАНСИ ТА ЗМІНИ -->
         <section id="tab-finance" class="tab-content">
             <div class="bento-grid">
                 <article class="panel">
                     <h2>Додати дохід або робочу зміну</h2>
-                    <form id="expense-form" class="stack-form">
-    <div class="form-row">
-        <input type="date" id="exp-date" required>
-        <select id="exp-type">
-            <option value="expense">Витрата</option>
-            <option value="transfer_to_savings">Відкласти в скарбничку</option>
-            <option value="transfer_from_savings">Зняти зі скарбнички</option>
-            <option value="card_to_cash">Переказ: Картка → Готівка</option>
-            <option value="cash_to_card">Переказ: Готівка → Картка</option>
-        </select>
-    </div>
-    <input type="text" id="exp-title" placeholder="На що витратила / коментар до переказу" required>
-    <div class="form-row">
-        <input type="number" step="0.01" min="0" id="exp-amount" placeholder="Сума (₴)" required>
-        <select id="exp-category"></select>
-    </div>
-    <select id="exp-wallet">
-        <option value="card">Списати з: Картка</option>
-        <option value="cash">Списати з: Готівка</option>
-    </select>
-    <button type="submit" class="btn-primary">Провести операцію</button>
-</form>
+                    <form id="income-form" class="stack-form">
+                        <div class="form-row">
+                            <input type="date" id="inc-date" required>
+                            <select id="inc-category" required></select>
+                        </div>
+                        <input type="text" id="inc-title" placeholder="Назва (напр. Зміна, Підробіток)" value="Робоча зміна" required>
+                        <div class="form-row">
+                            <input type="number" step="0.01" min="0" id="inc-amount" placeholder="Отримано всього (₴)" required>
+                            <input type="number" step="0.01" min="0" id="inc-extra" placeholder="Супутні витрати (їжа, таксі) ₴" value="0">
+                        </div>
+                        <select id="inc-wallet">
+                            <option value="cash">Зарахувати в: Готівка</option>
+                            <option value="card">Зарахувати на: Картка</option>
+                        </select>
+                        <button type="submit" class="btn-primary">+ Зберегти дохід</button>
+                    </form>
                 </article>
 
                 <article class="panel">
-                    <h2>Витрата або переказ у скарбничку</h2>
+                    <h2>Витрата або переказ між рахунками</h2>
                     <form id="expense-form" class="stack-form">
                         <div class="form-row">
                             <input type="date" id="exp-date" required>
                             <select id="exp-type">
                                 <option value="expense">Витрата</option>
                                 <option value="transfer_to_savings">Відкласти в скарбничку</option>
+                                <option value="transfer_from_savings">Зняти зі скарбнички</option>
+                                <option value="card_to_cash">Переказ: Картка → Готівка</option>
+                                <option value="cash_to_card">Переказ: Готівка → Картка</option>
                             </select>
                         </div>
-                        <input type="text" id="exp-title" placeholder="На що витратила / ціль накопичення" required>
+                        <input type="text" id="exp-title" placeholder="На що витратила / коментар до переказу" required>
                         <div class="form-row">
                             <input type="number" step="0.01" min="0" id="exp-amount" placeholder="Сума (₴)" required>
                             <select id="exp-category"></select>
