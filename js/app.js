@@ -93,33 +93,6 @@ document.getElementById('category-form').addEventListener('submit', (e) => {
     refreshUI();
 });
 
-const initBalanceInputs = ['init-card', 'init-cash', 'init-savings'].map(id => document.getElementById(id));
-const initBalanceBtn = document.getElementById('init-balance-btn');
-let isInitUnlocked = false;
-
-function setInitBalancesLocked(locked) {
-    isInitUnlocked = !locked;
-    initBalanceInputs.forEach(inp => inp.disabled = locked);
-    initBalanceBtn.textContent = locked ? ' Розблокувати для зміни' : '💾 Зберегти стартові баланси';
-    initBalanceBtn.className = locked ? 'btn-outline' : 'btn-primary';
-}
-setInitBalancesLocked(true);
-
-document.getElementById('init-balance-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (!isInitUnlocked) {
-        setInitBalancesLocked(false);
-        initBalanceInputs[0].focus();
-        return;
-    }
-    state.initialBalances.card = roundMoney(document.getElementById('init-card').value);
-    state.initialBalances.cash = roundMoney(document.getElementById('init-cash').value);
-    state.initialBalances.savings = roundMoney(document.getElementById('init-savings').value);
-    setInitBalancesLocked(true);
-    saveState();
-    refreshUI();
-});
-
 document.getElementById('income-form').addEventListener('submit', (e) => {
     e.preventDefault();
     state.transactions.unshift({
@@ -298,26 +271,30 @@ window.buyAndCharge = (id) => {
 
 // --- 6. РЕНДЕР УСІХ СПИСКІВ ---
 function renderAllLists(yearMonth) {
-    const defaultCategoryBySelect = {
-    'inc-category': 'cat_shift',
-    'bill-category': 'cat_bills',
-    'exp-category': 'cat_food',
-    'quick-exp-category': 'cat_food',
-    'shop-category': 'cat_food',
-    'plan-category': 'cat_sport'
-};
+    const optionsHtml = state.categories
+        .map(c => `<option value="${c.id}">${c.name}</option>`)
+        .join('');
 
-Object.entries(defaultCategoryBySelect).forEach(([selectId, defaultCatId]) => {
-    const el = document.getElementById(selectId);
-    if (!el) return;
-    const prevValue = el.value;
-    el.innerHTML = optionsHtml;
-    if (prevValue && state.categories.some(c => c.id === prevValue)) {
-        el.value = prevValue;
-    } else if (state.categories.some(c => c.id === defaultCatId)) {
-        el.value = defaultCatId;
-    }
-});
+    const defaultCategoryBySelect = {
+        'inc-category': 'cat_shift',
+        'bill-category': 'cat_bills',
+        'exp-category': 'cat_food',
+        'quick-exp-category': 'cat_food',
+        'shop-category': 'cat_food',
+        'plan-category': 'cat_sport'
+    };
+
+    Object.entries(defaultCategoryBySelect).forEach(([selectId, defaultCatId]) => {
+        const el = document.getElementById(selectId);
+        if (!el) return;
+        const prevValue = el.value;
+        el.innerHTML = optionsHtml;
+        if (prevValue && state.categories.some(c => c.id === prevValue)) {
+            el.value = prevValue;
+        } else if (state.categories.some(c => c.id === defaultCatId)) {
+            el.value = defaultCatId;
+        }
+    });
 
     document.getElementById('categories-list').innerHTML = state.categories.map(c => `
         <div class="list-item">
@@ -329,9 +306,22 @@ Object.entries(defaultCategoryBySelect).forEach(([selectId, defaultCatId]) => {
         </div>
     `).join('');
 
-    document.getElementById('init-card').value = state.initialBalances.card;
-    document.getElementById('init-cash').value = state.initialBalances.cash;
-    document.getElementById('init-savings').value = state.initialBalances.savings;
+    const currentBalances = calculateBalances(yearMonth);
+    const walletsMeta = [
+        { key: 'card', label: ' Картка', current: currentBalances.card, initial: state.initialBalances.card },
+        { key: 'cash', label: ' Готівка', current: currentBalances.cash, initial: state.initialBalances.cash },
+        { key: 'savings', label: ' Скарбничка', current: currentBalances.savings, initial: state.initialBalances.savings }
+    ];
+
+    document.getElementById('wallets-reconcile-list').innerHTML = walletsMeta.map(w => `
+        <div class="list-item">
+            <div>
+                <strong>${w.label}: ${w.current} ₴</strong>
+                <div class="muted" style="font-size:0.8rem;">Стартовий залишок: ${w.initial} ₴</div>
+            </div>
+            <button type="button" class="btn-mini" onclick="openReconcileModal('${w.key}')">Звірити</button>
+        </div>
+    `).join('');
 
     const txList = document.getElementById('transactions-list');
     txList.innerHTML = state.transactions.length ? state.transactions.map(tx => {
@@ -419,7 +409,7 @@ Object.entries(defaultCategoryBySelect).forEach(([selectId, defaultCatId]) => {
                     <span class="dot" style="background:${cat ? cat.color : '#818cf8'}; width:10px; height:10px;"></span>
                     <div>
                         <strong>${plan.title}</strong>
-                        ${plan.date ? `<div class="muted" style="font-size:0.8rem;">📅 ${plan.date}</div>` : ''}
+                        ${plan.date ? `<div class="muted" style="font-size:0.8rem;"> ${plan.date}</div>` : ''}
                     </div>
                 </div>
                 <div>
@@ -602,7 +592,57 @@ document.getElementById('edit-form').addEventListener('submit', (e) => {
     refreshUI();
 });
 
-// --- 9. АВТОРИЗАЦІЯ ТА ЗАПУСК ХМАРНОЇ СИНХРОНІЗАЦІЇ ---
+// --- 9. МОДАЛЬНЕ ВІКНО ЗВІРКИ ЗАЛИШКУ ---
+const reconcileModal = document.getElementById('reconcile-modal');
+const reconcileActualInput = document.getElementById('reconcile-actual');
+const reconcileDiffPreview = document.getElementById('reconcile-diff-preview');
+const WALLET_NAMES = { card: 'Картка', cash: 'Готівка', savings: 'Скарбничка' };
+let reconcileDelta = 0;
+
+document.getElementById('close-reconcile-btn').addEventListener('click', () => reconcileModal.close());
+reconcileModal.addEventListener('click', (e) => {
+    if (e.target === reconcileModal) reconcileModal.close();
+});
+
+window.openReconcileModal = (walletKey) => {
+    const yearMonth = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
+    const currentVal = calculateBalances(yearMonth)[walletKey];
+    const initialVal = roundMoney(state.initialBalances[walletKey]);
+    reconcileDelta = roundMoney(currentVal - initialVal);
+
+    document.getElementById('reconcile-wallet').value = walletKey;
+    document.getElementById('reconcile-modal-title').textContent = `Звірка: ${WALLET_NAMES[walletKey]}`;
+    document.getElementById('reconcile-current-info').textContent = `Зараз пораховано у трекері: ${currentVal} ₴`;
+    reconcileActualInput.value = currentVal;
+    reconcileDiffPreview.textContent = `Стартовий залишок: ${initialVal} ₴`;
+
+    reconcileModal.showModal();
+    reconcileActualInput.select();
+};
+
+reconcileActualInput.addEventListener('input', () => {
+    const walletKey = document.getElementById('reconcile-wallet').value;
+    const yearMonth = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
+    const currentVal = calculateBalances(yearMonth)[walletKey];
+    const actualVal = roundMoney(reconcileActualInput.value);
+    const diff = roundMoney(actualVal - currentVal);
+    const newInitial = roundMoney(actualVal - reconcileDelta);
+    const sign = diff > 0 ? '+' : '';
+    reconcileDiffPreview.textContent = `Коригування: ${sign}${diff} ₴ (стартовий залишок стане ${newInitial} ₴)`;
+});
+
+document.getElementById('reconcile-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const walletKey = document.getElementById('reconcile-wallet').value;
+    const actualVal = roundMoney(reconcileActualInput.value);
+    state.initialBalances[walletKey] = roundMoney(actualVal - reconcileDelta);
+
+    reconcileModal.close();
+    saveState();
+    refreshUI();
+});
+
+// --- 10. АВТОРИЗАЦІЯ ТА ЗАПУСК ХМАРНОЇ СИНХРОНІЗАЦІЇ ---
 document.getElementById('login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = document.getElementById('login-email').value.trim();

@@ -24,7 +24,7 @@
             <button class="nav-item" data-tab="finance"> Фінанси та робочі зміни</button>
             <button class="nav-item" data-tab="bills"> Обов'язкові платежі</button>
             <button class="nav-item" data-tab="planner"> Планер та Покупки</button>
-            <button class="nav-item" data-tab="settings"> Категорії та Теги</button>
+            <button class="nav-item" data-tab="settings"> Категорії та Рахунки</button>
         </nav>
 
         <div class="sidebar__footer">
@@ -261,20 +261,9 @@
                 </article>
 
                 <article class="panel">
-                    <h2>Початкові залишки на рахунках</h2>
-                    <p class="muted">Вкажи суми, які вже є на старті ведення обліку (можна з копійками).</p>
-                    <form id="init-balance-form" class="stack-form">
-    <label class="muted">На картці (₴):
-        <input type="number" step="0.01" id="init-card" value="0" disabled>
-    </label>
-    <label class="muted">В готівці (₴):
-        <input type="number" step="0.01" id="init-cash" value="0" disabled>
-    </label>
-    <label class="muted">У скарбничці (₴):
-        <input type="number" step="0.01" id="init-savings" value="0" disabled>
-    </label>
-    <button type="submit" id="init-balance-btn" class="btn-outline"> Розблокувати для зміни</button>
-</form>
+                    <h2>Рахунки та звірка залишків</h2>
+                    <p class="muted">Натисни «Звірити» біля рахунку, щоб вказати реальну суму як у банку чи гаманці — програма сама підлаштує стартовий залишок.</p>
+                    <div id="wallets-reconcile-list" class="items-list"></div>
                 </article>
             </div>
         </section>
@@ -315,6 +304,27 @@
             </div>
 
             <button type="submit" class="btn-primary">Зберегти зміни</button>
+        </form>
+    </dialog>
+
+    <!-- МОДАЛЬНЕ ВІКНО ЗВІРКИ ЗАЛИШКУ -->
+    <dialog id="reconcile-modal" class="modal">
+        <form id="reconcile-form" class="stack-form">
+            <div class="panel__header">
+                <h2 id="reconcile-modal-title">Звірка залишку</h2>
+                <button type="button" id="close-reconcile-btn" class="delete-btn">✕</button>
+            </div>
+
+            <input type="hidden" id="reconcile-wallet">
+            <p class="muted" id="reconcile-current-info">Зараз у трекері: 0 ₴</p>
+
+            <label class="muted">Реальна сума на рахунку зараз (₴):
+                <input type="number" step="0.01" id="reconcile-actual" required>
+            </label>
+
+            <p class="muted" id="reconcile-diff-preview" style="font-size: 0.85rem;"></p>
+
+            <button type="submit" class="btn-primary">Застосувати залишок</button>
         </form>
     </dialog>
 
