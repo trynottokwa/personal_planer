@@ -6,7 +6,8 @@ let currentYear = now.getFullYear();
 let currentMonth = now.getMonth();
 const todayStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 let selectedDate = todayStr;
-let activeHorizon = 'day';
+let activeHorizon = 'today';
+let planSearchQuery = '';
 
 document.getElementById('inc-date').value = todayStr;
 document.getElementById('exp-date').value = todayStr;
@@ -64,6 +65,28 @@ document.getElementById('next-month').addEventListener('click', () => {
     if (currentMonth > 11) { currentMonth = 0; currentYear++; }
     refreshUI();
 });
+
+function setSelectedDate(newDateStr) {
+    selectedDate = newDateStr;
+    const [y, m] = newDateStr.split('-').map(Number);
+    currentYear = y;
+    currentMonth = m - 1;
+    document.getElementById('inc-date').value = newDateStr;
+    document.getElementById('exp-date').value = newDateStr;
+    document.getElementById('plan-date').value = newDateStr;
+    refreshUI();
+}
+
+function shiftSelectedDate(deltaDays) {
+    const [y, m, d] = selectedDate.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + deltaDays);
+    const nextStr = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    setSelectedDate(nextStr);
+}
+
+document.getElementById('prev-day-btn').addEventListener('click', () => shiftSelectedDate(-1));
+document.getElementById('next-day-btn').addEventListener('click', () => shiftSelectedDate(1));
+document.getElementById('today-day-btn').addEventListener('click', () => setSelectedDate(todayStr));
 
 // --- 4. ОБРОБНИКИ ФОРМ ---
 document.getElementById('quick-expense-form').addEventListener('submit', (e) => {
@@ -182,6 +205,11 @@ document.getElementById('plan-form').addEventListener('submit', (e) => {
     e.target.reset();
     document.getElementById('plan-date').value = selectedDate;
     saveState();
+    refreshUI();
+});
+
+document.getElementById('plan-search').addEventListener('input', (e) => {
+    planSearchQuery = e.target.value.trim().toLowerCase();
     refreshUI();
 });
 
@@ -399,7 +427,23 @@ function renderAllLists(yearMonth) {
         `;
     }).join('') : `<p class="muted">Додай перший регулярний платіж зліва.</p>`;
 
-    const filteredPlans = state.plans.filter(p => p.horizon === activeHorizon);
+    const [ty, tm, td] = todayStr.split('-').map(Number);
+    const weekEndDate = new Date(ty, tm - 1, td + 7);
+    const weekEndStr = `${weekEndDate.getFullYear()}-${String(weekEndDate.getMonth() + 1).padStart(2, '0')}-${String(weekEndDate.getDate()).padStart(2, '0')}`;
+
+    const filteredPlans = state.plans
+        .filter(p => {
+            if (planSearchQuery && !p.title.toLowerCase().includes(planSearchQuery)) return false;
+            if (activeHorizon === 'today') return p.date === todayStr;
+            if (activeHorizon === 'week') return Boolean(p.date && p.date >= todayStr && p.date <= weekEndStr);
+            if (activeHorizon === 'month') return Boolean(p.date && p.date.startsWith(yearMonth));
+            return true;
+        })
+        .sort((a, b) => {
+            if (a.done !== b.done) return Number(a.done) - Number(b.done);
+            return (a.date || '9999-99-99').localeCompare(b.date || '9999-99-99');
+        });
+
     document.getElementById('plans-list').innerHTML = filteredPlans.length ? filteredPlans.map(plan => {
         const cat = state.categories.find(c => c.id === plan.categoryId);
         return `
@@ -409,7 +453,7 @@ function renderAllLists(yearMonth) {
                     <span class="dot" style="background:${cat ? cat.color : '#818cf8'}; width:10px; height:10px;"></span>
                     <div>
                         <strong>${plan.title}</strong>
-                        ${plan.date ? `<div class="muted" style="font-size:0.8rem;"> ${plan.date}</div>` : ''}
+                        ${plan.date ? `<div class="muted" style="font-size:0.8rem;">📅 ${plan.date}</div>` : `<div class="muted" style="font-size:0.8rem;">Без дати</div>`}
                     </div>
                 </div>
                 <div>
@@ -420,8 +464,8 @@ function renderAllLists(yearMonth) {
         `;
     }).join('') : `<p class="muted">На цей період задач поки немає.</p>`;
 
-    const filteredShop = state.shopping.filter(s => s.horizon === activeHorizon);
-    document.getElementById('shopping-list').innerHTML = filteredShop.length ? filteredShop.map(item => `
+    const sortedShop = [...state.shopping].sort((a, b) => Number(a.bought) - Number(b.bought));
+    document.getElementById('shopping-list').innerHTML = sortedShop.length ? sortedShop.map(item => `
         <div class="list-item ${item.bought ? 'is-done' : ''}">
             <div class="list-item__left">
                 <input type="checkbox" class="checkbox-custom" ${item.bought ? 'checked' : ''} onchange="toggleShop(${item.id})">

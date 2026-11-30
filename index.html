@@ -104,11 +104,18 @@
                 </article>
 
                 <article class="panel">
-                    <h2 id="selected-day-title">Обраний день</h2>
-                    <div id="day-details-box" class="day-details">
-                        <p class="muted">Обери день у календарі, щоб переглянути або додати запис.</p>
-                    </div>
-                </article>
+    <div class="panel__header">
+        <h2 id="selected-day-title">Обраний день</h2>
+        <div class="calendar-nav">
+            <button id="prev-day-btn" type="button" title="Попередній день">←</button>
+            <button id="today-day-btn" type="button" style="width: auto; padding: 0 10px; font-size: 0.8rem;">Сьогодні</button>
+            <button id="next-day-btn" type="button" title="Наступний день">→</button>
+        </div>
+    </div>
+    <div id="day-details-box" class="day-details">
+        <p class="muted">Обери день у календарі, щоб переглянути або додати запис.</p>
+    </div>
+</article>
             </div>
         </section>
 
@@ -204,26 +211,28 @@
         </section>
 
         <!-- 4. ПЛАНЕР ТА ПОКУПКИ -->
-        <section id="tab-planner" class="tab-content">
-            <div class="horizon-bar">
-                <button class="horizon-btn active" data-horizon="day">На День</button>
-                <button class="horizon-btn" data-horizon="week">На Тиждень</button>
-                <button class="horizon-btn" data-horizon="month">На Місяць</button>
-            </div>
+<section id="tab-planner" class="tab-content">
+    <div class="horizon-bar">
+        <button class="horizon-btn active" data-horizon="today">Сьогодні</button>
+        <button class="horizon-btn" data-horizon="week">На 7 днів</button>
+        <button class="horizon-btn" data-horizon="month">На Місяць</button>
+        <button class="horizon-btn" data-horizon="all">Усі / Без дати</button>
+    </div>
 
-            <div class="bento-grid">
-                <article class="panel">
-                    <h2>Справи та регулярні активності</h2>
-                    <form id="plan-form" class="stack-form">
-                        <input type="text" id="plan-title" placeholder="Задача або подія (напр. Зал, Манікюр, 3D-урок)" required>
-                        <div class="form-row">
-                            <input type="date" id="plan-date" title="Дата для календаря (необов'язково)">
-                            <select id="plan-category"></select>
-                        </div>
-                        <button type="submit" class="btn-primary">+ Додати в планер</button>
-                    </form>
-                    <div id="plans-list" class="items-list"></div>
-                </article>
+    <div class="bento-grid">
+        <article class="panel">
+            <h2>Справи та регулярні активності</h2>
+            <form id="plan-form" class="stack-form">
+                <input type="text" id="plan-title" placeholder="Задача або подія (напр. Зал, Манікюр, 3D-урок)" required>
+                <div class="form-row">
+                    <input type="date" id="plan-date" title="Дата для календаря (необов'язково)">
+                    <select id="plan-category"></select>
+                </div>
+                <button type="submit" class="btn-primary">+ Додати в планер</button>
+            </form>
+            <input type="search" id="plan-search" placeholder="🔍 Пошук справи за назвою...">
+            <div id="plans-list" class="items-list"></div>
+        </article>
 
                 <article class="panel">
                     <h2>Список покупок</h2>
