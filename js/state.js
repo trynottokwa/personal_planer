@@ -115,6 +115,16 @@ export function calculateBalances(yearMonth) {
             if (tx.wallet === 'card') card -= amount;
             if (tx.wallet === 'cash') cash -= amount;
             savings += amount;
+        } else if (tx.type === 'transfer_from_savings') {
+            savings -= amount;
+            if (tx.wallet === 'card') card += amount;
+            if (tx.wallet === 'cash') cash += amount;
+        } else if (tx.type === 'card_to_cash') {
+            card -= amount;
+            cash += amount;
+        } else if (tx.type === 'cash_to_card') {
+            cash -= amount;
+            card += amount;
         }
     });
 

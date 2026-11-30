@@ -104,19 +104,35 @@ document.getElementById('income-form').addEventListener('submit', (e) => {
     refreshUI();
 });
 
+const expTypeSelect = document.getElementById('exp-type');
+const expWalletSelect = document.getElementById('exp-wallet');
+
+expTypeSelect.addEventListener('change', () => {
+    const type = expTypeSelect.value;
+    if (type === 'card_to_cash' || type === 'cash_to_card') {
+        expWalletSelect.style.display = 'none';
+    } else {
+        expWalletSelect.style.display = 'block';
+        const prefix = type === 'transfer_from_savings' ? 'Зарахувати на' : 'Списати з';
+        expWalletSelect.options[0].textContent = `${prefix}: Картка`;
+        expWalletSelect.options[1].textContent = `${prefix}: Готівка`;
+    }
+});
+
 document.getElementById('expense-form').addEventListener('submit', (e) => {
     e.preventDefault();
     state.transactions.unshift({
         id: Date.now(),
         date: document.getElementById('exp-date').value,
-        type: document.getElementById('exp-type').value,
+        type: expTypeSelect.value,
         categoryId: document.getElementById('exp-category').value,
         title: document.getElementById('exp-title').value.trim(),
         amount: roundMoney(document.getElementById('exp-amount').value),
-        wallet: document.getElementById('exp-wallet').value
+        wallet: expWalletSelect.value
     });
     e.target.reset();
     document.getElementById('exp-date').value = selectedDate;
+    expTypeSelect.dispatchEvent(new Event('change'));
     saveState();
     refreshUI();
 });
@@ -273,13 +289,25 @@ function renderAllLists(yearMonth) {
     const txList = document.getElementById('transactions-list');
     txList.innerHTML = state.transactions.length ? state.transactions.map(tx => {
         const cat = state.categories.find(c => c.id === tx.categoryId);
-        const walletLabel = tx.wallet === 'card' ? 'Картка' : 'Готівка';
+        const isBetweenWallets = tx.type === 'card_to_cash' || tx.type === 'cash_to_card';
+        const walletLabel = isBetweenWallets
+            ? 'Переказ між рахунками'
+            : (tx.type === 'transfer_from_savings'
+                ? `На: ${tx.wallet === 'card' ? 'Картку' : 'Готівку'}`
+                : (tx.wallet === 'card' ? 'Картка' : 'Готівка'));
+
         let amountHtml = '';
         if (tx.type === 'income') {
             const net = roundMoney(tx.amount - (tx.extraCosts || 0));
             amountHtml = `<span class="text-success">+${net} ₴</span> <small class="muted">(${tx.amount} - ${tx.extraCosts})</small>`;
         } else if (tx.type === 'transfer_to_savings') {
-            amountHtml = `<span class="text-accent">→ Скарбничка: ${tx.amount} ₴</span>`;
+            amountHtml = `<span class="text-accent">→ У скарбничку: ${tx.amount} ₴</span>`;
+        } else if (tx.type === 'transfer_from_savings') {
+            amountHtml = `<span class="text-accent">← Зі скарбнички: ${tx.amount} ₴</span>`;
+        } else if (tx.type === 'card_to_cash') {
+            amountHtml = `<span class="text-accent">⇄ Картка → Готівка: ${tx.amount} ₴</span>`;
+        } else if (tx.type === 'cash_to_card') {
+            amountHtml = `<span class="text-accent">⇄ Готівка → Картка: ${tx.amount} ₴</span>`;
         } else {
             amountHtml = `<span class="text-danger">-${tx.amount} ₴</span>`;
         }
@@ -391,12 +419,25 @@ function renderDayDetails(dateStr) {
     }
 
     let html = '<div class="items-list">';
-    dayTx.forEach(tx => {
-        const net = tx.type === 'income' ? roundMoney(tx.amount - (tx.extraCosts || 0)) : -roundMoney(tx.amount);
-        const colorClass = tx.type === 'transfer_to_savings' ? 'text-accent' : (net >= 0 ? 'text-success' : 'text-danger');
+   dayTx.forEach(tx => {
+        let badgeHtml = '';
+        if (tx.type === 'income') {
+            const net = roundMoney(tx.amount - (tx.extraCosts || 0));
+            badgeHtml = `<span class="text-success">+${net} ₴</span>`;
+        } else if (tx.type === 'transfer_to_savings') {
+            badgeHtml = `<span class="text-accent">У скарбничку: ${tx.amount} ₴</span>`;
+        } else if (tx.type === 'transfer_from_savings') {
+            badgeHtml = `<span class="text-accent">Зі скарбнички: ${tx.amount} ₴</span>`;
+        } else if (tx.type === 'card_to_cash') {
+            badgeHtml = `<span class="text-accent">Картка → Готівка: ${tx.amount} ₴</span>`;
+        } else if (tx.type === 'cash_to_card') {
+            badgeHtml = `<span class="text-accent">Готівка → Картка: ${tx.amount} ₴</span>`;
+        } else {
+            badgeHtml = `<span class="text-danger">-${roundMoney(tx.amount)} ₴</span>`;
+        }
         html += `<div class="list-item">
             <strong>${tx.title}</strong>
-            <span class="${colorClass}">${tx.type === 'transfer_to_savings' ? 'У скарбничку: ' + tx.amount : (net >= 0 ? '+' : '') + net} ₴</span>
+            ${badgeHtml}
         </div>`;
     });
     dayPlans.forEach(p => {
