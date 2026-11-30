@@ -11,7 +11,6 @@ const firebaseConfig = {
     appId: "1:916823507546:web:9c71858e0793a233e1ce63"
 };
 
-// Ініціалізуємо зв'язок із твоїм проєктом Firebase
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -36,7 +35,11 @@ export let state = structuredClone(defaultState);
 let currentUser = null;
 let unsubscribeSnapshot = null;
 
-// Функції входу та виходу
+// Округлення до 2 знаків після коми для точних розрахунків із копійками
+export function roundMoney(value) {
+    return Math.round((Number(value) || 0) * 100) / 100;
+}
+
 export function loginUser(email, password) {
     return signInWithEmailAndPassword(auth, email, password);
 }
@@ -45,7 +48,6 @@ export function logoutUser() {
     return signOut(auth);
 }
 
-// Збереження змін у хмарну базу Firestore
 export async function saveState() {
     if (!currentUser) return;
     try {
@@ -55,7 +57,6 @@ export async function saveState() {
     }
 }
 
-// Слухач авторизації та живих оновлень бази
 export function initCloudSync(onAuthChange, onDataChange) {
     onAuthStateChanged(auth, (user) => {
         currentUser = user;
@@ -66,7 +67,6 @@ export function initCloudSync(onAuthChange, onDataChange) {
         }
 
         if (!user) {
-            // Очищаємо дані з оперативної пам'яті при виході
             Object.assign(state, structuredClone(defaultState));
             onAuthChange(null);
             return;
@@ -74,13 +74,11 @@ export function initCloudSync(onAuthChange, onDataChange) {
 
         onAuthChange(user);
 
-        // Підписуємося на документ користувача в реальному часі
         const userDocRef = doc(db, 'users', user.uid);
         unsubscribeSnapshot = onSnapshot(userDocRef, (docSnap) => {
             if (docSnap.exists()) {
                 Object.assign(state, structuredClone(defaultState), docSnap.data());
             } else {
-                // Якщо це перший вхід — створюємо початковий документ у базі
                 Object.assign(state, structuredClone(defaultState));
                 saveState();
             }
@@ -90,46 +88,54 @@ export function initCloudSync(onAuthChange, onDataChange) {
 }
 
 export function calculateBalances(yearMonth) {
-    let card = Number(state.initialBalances.card) || 0;
-    let cash = Number(state.initialBalances.cash) || 0;
-    let savings = Number(state.initialBalances.savings) || 0;
+    let card = roundMoney(state.initialBalances.card);
+    let cash = roundMoney(state.initialBalances.cash);
+    let savings = roundMoney(state.initialBalances.savings);
     let monthIncome = 0;
     let monthExpense = 0;
 
     state.transactions.forEach(tx => {
         const isCurrentMonth = tx.date.startsWith(yearMonth);
+        const amount = roundMoney(tx.amount);
+        const extra = roundMoney(tx.extraCosts);
 
         if (tx.type === 'income') {
-            const net = tx.amount - (tx.extraCosts || 0);
+            const net = roundMoney(amount - extra);
             if (tx.wallet === 'card') card += net;
             if (tx.wallet === 'cash') cash += net;
             if (isCurrentMonth) {
-                monthIncome += tx.amount;
-                monthExpense += (tx.extraCosts || 0);
+                monthIncome += amount;
+                monthExpense += extra;
             }
         } else if (tx.type === 'expense') {
-            if (tx.wallet === 'card') card -= tx.amount;
-            if (tx.wallet === 'cash') cash -= tx.amount;
-            if (isCurrentMonth) monthExpense += tx.amount;
+            if (tx.wallet === 'card') card -= amount;
+            if (tx.wallet === 'cash') cash -= amount;
+            if (isCurrentMonth) monthExpense += amount;
         } else if (tx.type === 'transfer_to_savings') {
-            if (tx.wallet === 'card') card -= tx.amount;
-            if (tx.wallet === 'cash') cash -= tx.amount;
-            savings += tx.amount;
+            if (tx.wallet === 'card') card -= amount;
+            if (tx.wallet === 'cash') cash -= amount;
+            savings += amount;
         }
     });
 
+    // Враховуємо всі оплачені рахунки в загальному залишку, а у витратах місяця — лише за обраний місяць
     state.bills.forEach(bill => {
-        if (bill.paidMonths && bill.paidMonths.includes(yearMonth)) {
-            if (bill.wallet === 'cash') cash -= bill.amount;
-            else card -= bill.amount;
-            monthExpense += bill.amount;
+        if (bill.paidMonths && bill.paidMonths.length > 0) {
+            const billAmount = roundMoney(bill.amount);
+            const totalPaid = roundMoney(billAmount * bill.paidMonths.length);
+            if (bill.wallet === 'cash') cash -= totalPaid;
+            else card -= totalPaid;
+
+            if (bill.paidMonths.includes(yearMonth)) {
+                monthExpense += billAmount;
+            }
         }
     });
 
     return {
-        card,
-        cash,
-        savings,
-        netProfit: monthIncome - monthExpense
+        card: roundMoney(card),
+        cash: roundMoney(cash),
+        savings: roundMoney(savings),
+        netProfit: roundMoney(monthIncome - monthExpense)
     };
 }

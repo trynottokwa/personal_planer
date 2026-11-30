@@ -1,4 +1,4 @@
-import { state, saveState, calculateBalances, initCloudSync, loginUser, logoutUser } from './state.js';
+import { state, saveState, calculateBalances, roundMoney, initCloudSync, loginUser, logoutUser } from './state.js';
 import { renderCalendar, renderLegend } from './calendar.js';
 
 const now = new Date();
@@ -12,7 +12,20 @@ document.getElementById('inc-date').value = todayStr;
 document.getElementById('exp-date').value = todayStr;
 document.getElementById('plan-date').value = todayStr;
 
-// --- 1. ВИСУВНЕ МЕНЮ ТА ВКЛАДКИ ---
+// --- 1. ТЕМИ ОФОРМЛЕННЯ ---
+window.setTheme = (themeName) => {
+    if (themeName) {
+        document.documentElement.setAttribute('data-theme', themeName);
+    } else {
+        document.documentElement.removeAttribute('data-theme');
+    }
+    localStorage.setItem('selected_theme', themeName);
+};
+
+const savedTheme = localStorage.getItem('selected_theme');
+if (savedTheme) window.setTheme(savedTheme);
+
+// --- 2. ВИСУВНЕ МЕНЮ ТА ВКЛАДКИ ---
 const sidebar = document.getElementById('sidebar');
 const overlay = document.getElementById('sidebar-overlay');
 const navItems = document.querySelectorAll('.nav-item');
@@ -39,7 +52,7 @@ navItems.forEach(btn => {
     });
 });
 
-// --- 2. НАВІГАЦІЯ КАЛЕНДАРЯ ---
+// --- 3. НАВІГАЦІЯ КАЛЕНДАРЯ ---
 document.getElementById('prev-month').addEventListener('click', () => {
     currentMonth--;
     if (currentMonth < 0) { currentMonth = 11; currentYear--; }
@@ -52,7 +65,7 @@ document.getElementById('next-month').addEventListener('click', () => {
     refreshUI();
 });
 
-// --- 3. ОБРОБНИКИ ФОРМ ---
+// --- 4. ОБРОБНИКИ ФОРМ ---
 document.getElementById('category-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const name = document.getElementById('cat-name').value.trim();
@@ -66,9 +79,9 @@ document.getElementById('category-form').addEventListener('submit', (e) => {
 
 document.getElementById('init-balance-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    state.initialBalances.card = Number(document.getElementById('init-card').value) || 0;
-    state.initialBalances.cash = Number(document.getElementById('init-cash').value) || 0;
-    state.initialBalances.savings = Number(document.getElementById('init-savings').value) || 0;
+    state.initialBalances.card = roundMoney(document.getElementById('init-card').value);
+    state.initialBalances.cash = roundMoney(document.getElementById('init-cash').value);
+    state.initialBalances.savings = roundMoney(document.getElementById('init-savings').value);
     saveState();
     refreshUI();
 });
@@ -81,12 +94,12 @@ document.getElementById('income-form').addEventListener('submit', (e) => {
         type: 'income',
         categoryId: document.getElementById('inc-category').value,
         title: document.getElementById('inc-title').value.trim(),
-        amount: Number(document.getElementById('inc-amount').value),
-        extraCosts: Number(document.getElementById('inc-extra').value) || 0,
+        amount: roundMoney(document.getElementById('inc-amount').value),
+        extraCosts: roundMoney(document.getElementById('inc-extra').value),
         wallet: document.getElementById('inc-wallet').value
     });
     e.target.reset();
-    document.getElementById('inc-date').value = todayStr;
+    document.getElementById('inc-date').value = selectedDate;
     saveState();
     refreshUI();
 });
@@ -99,11 +112,11 @@ document.getElementById('expense-form').addEventListener('submit', (e) => {
         type: document.getElementById('exp-type').value,
         categoryId: document.getElementById('exp-category').value,
         title: document.getElementById('exp-title').value.trim(),
-        amount: Number(document.getElementById('exp-amount').value),
+        amount: roundMoney(document.getElementById('exp-amount').value),
         wallet: document.getElementById('exp-wallet').value
     });
     e.target.reset();
-    document.getElementById('exp-date').value = todayStr;
+    document.getElementById('exp-date').value = selectedDate;
     saveState();
     refreshUI();
 });
@@ -113,7 +126,7 @@ document.getElementById('bill-form').addEventListener('submit', (e) => {
     state.bills.push({
         id: Date.now(),
         title: document.getElementById('bill-title').value.trim(),
-        amount: Number(document.getElementById('bill-amount').value),
+        amount: roundMoney(document.getElementById('bill-amount').value),
         dueDay: Number(document.getElementById('bill-day').value),
         categoryId: document.getElementById('bill-category').value,
         wallet: document.getElementById('bill-wallet').value,
@@ -144,7 +157,7 @@ document.getElementById('plan-form').addEventListener('submit', (e) => {
         done: false
     });
     e.target.reset();
-    document.getElementById('plan-date').value = todayStr;
+    document.getElementById('plan-date').value = selectedDate;
     saveState();
     refreshUI();
 });
@@ -155,7 +168,7 @@ document.getElementById('shopping-form').addEventListener('submit', (e) => {
         id: Date.now(),
         horizon: activeHorizon,
         title: document.getElementById('shop-title').value.trim(),
-        estPrice: Number(document.getElementById('shop-price').value) || 0,
+        estPrice: roundMoney(document.getElementById('shop-price').value),
         categoryId: document.getElementById('shop-category').value,
         bought: false
     });
@@ -164,7 +177,7 @@ document.getElementById('shopping-form').addEventListener('submit', (e) => {
     refreshUI();
 });
 
-// --- 4. ДІЇ З ЕЛЕМЕНТАМИ ---
+// --- 5. ДІЇ З ЕЛЕМЕНТАМИ ---
 window.deleteCategory = (id) => {
     state.categories = state.categories.filter(c => c.id !== id);
     saveState(); refreshUI();
@@ -225,7 +238,7 @@ window.buyAndCharge = (id) => {
             type: 'expense',
             categoryId: item.categoryId,
             title: `Покупка: ${item.title}`,
-            amount: item.estPrice,
+            amount: roundMoney(item.estPrice),
             wallet: 'card'
         });
     }
@@ -233,7 +246,7 @@ window.buyAndCharge = (id) => {
     refreshUI();
 };
 
-// --- 5. РЕНДЕР УСІХ СПИСКІВ ---
+// --- 6. РЕНДЕР УСІХ СПИСКІВ ---
 function renderAllLists(yearMonth) {
     const optionsHtml = state.categories
         .map(c => `<option value="${c.id}">${c.name}</option>`)
@@ -263,7 +276,7 @@ function renderAllLists(yearMonth) {
         const walletLabel = tx.wallet === 'card' ? 'Картка' : 'Готівка';
         let amountHtml = '';
         if (tx.type === 'income') {
-            const net = tx.amount - (tx.extraCosts || 0);
+            const net = roundMoney(tx.amount - (tx.extraCosts || 0));
             amountHtml = `<span class="text-success">+${net} ₴</span> <small class="muted">(${tx.amount} - ${tx.extraCosts})</small>`;
         } else if (tx.type === 'transfer_to_savings') {
             amountHtml = `<span class="text-accent">→ Скарбничка: ${tx.amount} ₴</span>`;
@@ -288,13 +301,15 @@ function renderAllLists(yearMonth) {
         `;
     }).join('') : `<p class="muted">Операцій поки немає.</p>`;
 
-    const totalBills = state.bills.reduce((sum, b) => sum + b.amount, 0);
-    const paidBills = state.bills
-        .filter(b => b.paidMonths && b.paidMonths.includes(yearMonth))
-        .reduce((sum, b) => sum + b.amount, 0);
+    const totalBills = roundMoney(state.bills.reduce((sum, b) => sum + b.amount, 0));
+    const paidBills = roundMoney(
+        state.bills
+            .filter(b => b.paidMonths && b.paidMonths.includes(yearMonth))
+            .reduce((sum, b) => sum + b.amount, 0)
+    );
 
     document.getElementById('bills-summary-badge').textContent = `Сплачено: ${paidBills} / ${totalBills} ₴`;
-    const pct = totalBills > 0 ? Math.round((paidBills / totalBills) * 100) : 0;
+    const pct = totalBills > 0 ? Math.min(100, Math.round((paidBills / totalBills) * 100)) : 0;
     document.getElementById('bills-progress-fill').style.width = `${pct}%`;
 
     document.getElementById('bills-list').innerHTML = state.bills.length ? state.bills.map(bill => {
@@ -377,7 +392,7 @@ function renderDayDetails(dateStr) {
 
     let html = '<div class="items-list">';
     dayTx.forEach(tx => {
-        const net = tx.type === 'income' ? tx.amount - (tx.extraCosts || 0) : -tx.amount;
+        const net = tx.type === 'income' ? roundMoney(tx.amount - (tx.extraCosts || 0)) : -roundMoney(tx.amount);
         const colorClass = tx.type === 'transfer_to_savings' ? 'text-accent' : (net >= 0 ? 'text-success' : 'text-danger');
         html += `<div class="list-item">
             <strong>${tx.title}</strong>
@@ -394,7 +409,7 @@ function renderDayDetails(dateStr) {
     boxEl.innerHTML = html;
 }
 
-// --- 6. ГОЛОВНЕ ОНОВЛЕННЯ ІНТЕРФЕЙСУ ---
+// --- 7. ГОЛОВНЕ ОНОВЛЕННЯ ІНТЕРФЕЙСУ ---
 export function refreshUI() {
     const yearMonth = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
     document.getElementById('current-date-subtitle').textContent = yearMonth;
@@ -409,12 +424,15 @@ export function refreshUI() {
     renderAllLists(yearMonth);
     renderCalendar(currentYear, currentMonth, selectedDate, (newDate) => {
         selectedDate = newDate;
+        document.getElementById('inc-date').value = newDate;
+        document.getElementById('exp-date').value = newDate;
+        document.getElementById('plan-date').value = newDate;
         refreshUI();
     });
     renderDayDetails(selectedDate);
 }
 
-// --- 7. МОДАЛЬНЕ ВІКНО РЕДАГУВАННЯ ---
+// --- 8. МОДАЛЬНЕ ВІКНО РЕДАГУВАННЯ ---
 const editModal = document.getElementById('edit-modal');
 document.getElementById('close-modal-btn').addEventListener('click', () => editModal.close());
 editModal.addEventListener('click', (e) => {
@@ -435,6 +453,7 @@ window.openEditModal = (collection, id) => {
 
     const moneyRow = document.getElementById('edit-money-row');
     const extraWrap = document.getElementById('edit-extra-wrap');
+    const dateWrap = document.getElementById('edit-date-wrap');
     const dateInput = document.getElementById('edit-date');
 
     if (collection === 'transactions') {
@@ -442,24 +461,26 @@ window.openEditModal = (collection, id) => {
         document.getElementById('edit-amount').value = item.amount;
         extraWrap.style.display = item.type === 'income' ? 'block' : 'none';
         document.getElementById('edit-extra').value = item.extraCosts || 0;
+        dateWrap.style.display = 'block';
         dateInput.type = 'date';
         dateInput.value = item.date;
     } else if (collection === 'bills') {
         moneyRow.style.display = 'flex';
         extraWrap.style.display = 'none';
         document.getElementById('edit-amount').value = item.amount;
+        dateWrap.style.display = 'block';
         dateInput.type = 'number';
         dateInput.value = item.dueDay;
     } else if (collection === 'plans') {
         moneyRow.style.display = 'none';
+        dateWrap.style.display = 'block';
         dateInput.type = 'date';
         dateInput.value = item.date || '';
     } else if (collection === 'shopping') {
         moneyRow.style.display = 'flex';
         extraWrap.style.display = 'none';
         document.getElementById('edit-amount').value = item.estPrice || 0;
-        dateInput.type = 'text';
-        dateInput.value = item.horizon;
+        dateWrap.style.display = 'none';
     }
 
     editModal.showModal();
@@ -476,16 +497,16 @@ document.getElementById('edit-form').addEventListener('submit', (e) => {
     item.categoryId = document.getElementById('edit-category').value;
 
     if (collection === 'transactions') {
-        item.amount = Number(document.getElementById('edit-amount').value);
-        if (item.type === 'income') item.extraCosts = Number(document.getElementById('edit-extra').value) || 0;
+        item.amount = roundMoney(document.getElementById('edit-amount').value);
+        if (item.type === 'income') item.extraCosts = roundMoney(document.getElementById('edit-extra').value);
         item.date = document.getElementById('edit-date').value;
     } else if (collection === 'bills') {
-        item.amount = Number(document.getElementById('edit-amount').value);
+        item.amount = roundMoney(document.getElementById('edit-amount').value);
         item.dueDay = Number(document.getElementById('edit-date').value);
     } else if (collection === 'plans') {
         item.date = document.getElementById('edit-date').value;
     } else if (collection === 'shopping') {
-        item.estPrice = Number(document.getElementById('edit-amount').value) || 0;
+        item.estPrice = roundMoney(document.getElementById('edit-amount').value);
     }
 
     editModal.close();
@@ -493,7 +514,7 @@ document.getElementById('edit-form').addEventListener('submit', (e) => {
     refreshUI();
 });
 
-// --- 8. АВТОРИЗАЦІЯ ТА ЗАПУСК ХМАРНОЇ СИНХРОНІЗАЦІЇ ---
+// --- 9. АВТОРИЗАЦІЯ ТА ЗАПУСК ХМАРНОЇ СИНХРОНІЗАЦІЇ ---
 document.getElementById('login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = document.getElementById('login-email').value.trim();
@@ -504,7 +525,8 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     try {
         await loginUser(email, password);
     } catch (err) {
-        errEl.textContent = 'Невірний email або пароль.';
+        console.error('Помилка Firebase:', err.code, err.message);
+        errEl.textContent = `Помилка входу (${err.code}). Перевір дані.`;
         errEl.style.display = 'block';
     }
 });

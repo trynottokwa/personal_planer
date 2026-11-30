@@ -4,10 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Мій Простір — Планер та Фінанси</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/variables.css">
     <link rel="stylesheet" href="css/style.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
 
@@ -103,8 +103,8 @@
                         </div>
                         <input type="text" id="inc-title" placeholder="Назва (напр. Зміна, Підробіток)" value="Робоча зміна" required>
                         <div class="form-row">
-                            <input type="number" id="inc-amount" placeholder="Отримано всього (₴)" required>
-                            <input type="number" id="inc-extra" placeholder="Супутні витрати (їжа, таксі) ₴" value="0">
+                            <input type="number" step="0.01" min="0" id="inc-amount" placeholder="Отримано всього (₴)" required>
+                            <input type="number" step="0.01" min="0" id="inc-extra" placeholder="Супутні витрати (їжа, таксі) ₴" value="0">
                         </div>
                         <select id="inc-wallet">
                             <option value="cash">Зарахувати в: Готівка</option>
@@ -126,7 +126,7 @@
                         </div>
                         <input type="text" id="exp-title" placeholder="На що витратила / ціль накопичення" required>
                         <div class="form-row">
-                            <input type="number" id="exp-amount" placeholder="Сума (₴)" required>
+                            <input type="number" step="0.01" min="0" id="exp-amount" placeholder="Сума (₴)" required>
                             <select id="exp-category"></select>
                         </div>
                         <select id="exp-wallet">
@@ -152,8 +152,8 @@
                     <form id="bill-form" class="stack-form">
                         <input type="text" id="bill-title" placeholder="Назва (Квартира, Wi-Fi, YouTube, Манікюр, Розстрочка...)" required>
                         <div class="form-row">
-                            <input type="number" id="bill-amount" placeholder="Сума (₴)" required>
-                            <input type="number" id="bill-day" min="1" max="31" placeholder="Число оплати (1-31)" required>
+                            <input type="number" step="0.01" min="0" id="bill-amount" placeholder="Сума (₴)" required>
+                            <input type="number" min="1" max="31" id="bill-day" placeholder="Число оплати (1-31)" required>
                         </div>
                         <div class="form-row">
                             <select id="bill-category"></select>
@@ -181,7 +181,6 @@
 
         <!-- 4. ПЛАНЕР ТА ПОКУПКИ -->
         <section id="tab-planner" class="tab-content">
-            <!-- Перемикач горизонту планування (День / Тиждень / Місяць) -->
             <div class="horizon-bar">
                 <button class="horizon-btn active" data-horizon="day">На День</button>
                 <button class="horizon-btn" data-horizon="week">На Тиждень</button>
@@ -189,7 +188,6 @@
             </div>
 
             <div class="bento-grid">
-                <!-- Справи та події -->
                 <article class="panel">
                     <h2>Справи та регулярні активності</h2>
                     <form id="plan-form" class="stack-form">
@@ -203,13 +201,12 @@
                     <div id="plans-list" class="items-list"></div>
                 </article>
 
-                <!-- Список покупок -->
                 <article class="panel">
                     <h2>Список покупок</h2>
                     <form id="shopping-form" class="stack-form">
                         <input type="text" id="shop-title" placeholder="Що потрібно купити" required>
                         <div class="form-row">
-                            <input type="number" id="shop-price" placeholder="Орієнтовна ціна (₴)" value="0">
+                            <input type="number" step="0.01" min="0" id="shop-price" placeholder="Орієнтовна ціна (₴)" value="0">
                             <select id="shop-category"></select>
                         </div>
                         <button type="submit" class="btn-primary">+ Додати в покупки</button>
@@ -225,10 +222,10 @@
                 <article class="panel">
                     <h2>Конструктор категорій і тегів</h2>
                     <div class="form-row">
-                    <button type="button" class="btn-outline" onclick="setTheme('')">🌑 Темна</button>
-                    <button type="button" class="btn-outline" onclick="setTheme('cream')">🥛 Світла</button>
-                    <button type="button" class="btn-outline" onclick="setTheme('mocha')">🌸 Mocha</button>
-            </div>
+                        <button type="button" class="btn-outline" onclick="setTheme('')">🌑 Темна</button>
+                        <button type="button" class="btn-outline" onclick="setTheme('cream')">🥛 Світла</button>
+                        <button type="button" class="btn-outline" onclick="setTheme('mocha')">🌸 Mocha</button>
+                    </div>
                     <form id="category-form" class="stack-form">
                         <div class="form-row">
                             <input type="text" id="cat-name" placeholder="Назва (напр. Манікюр, 3D, Таксі)" required>
@@ -241,16 +238,16 @@
 
                 <article class="panel">
                     <h2>Початкові залишки на рахунках</h2>
-                    <p class="muted">Вкажи суми, які вже є на старті ведення обліку.</p>
+                    <p class="muted">Вкажи суми, які вже є на старті ведення обліку (можна з копійками).</p>
                     <form id="init-balance-form" class="stack-form">
                         <label class="muted">На картці (₴):
-                            <input type="number" id="init-card" value="0">
+                            <input type="number" step="0.01" id="init-card" value="0">
                         </label>
                         <label class="muted">В готівці (₴):
-                            <input type="number" id="init-cash" value="0">
+                            <input type="number" step="0.01" id="init-cash" value="0">
                         </label>
                         <label class="muted">У скарбничці (₴):
-                            <input type="number" id="init-savings" value="0">
+                            <input type="number" step="0.01" id="init-savings" value="0">
                         </label>
                         <button type="submit" class="btn-primary">Оновити стартові баланси</button>
                     </form>
@@ -259,55 +256,58 @@
         </section>
 
     </main>
-<!-- УНІВЕРСАЛЬНЕ МОДАЛЬНЕ ВІКНО РЕДАГУВАННЯ -->
-<dialog id="edit-modal" class="modal">
-    <form id="edit-form" class="stack-form">
-        <div class="panel__header">
-            <h2 id="edit-modal-title">Редагувати запис</h2>
-            <button type="button" id="close-modal-btn" class="delete-btn">✕</button>
-        </div>
-        
-        <input type="hidden" id="edit-collection">
-        <input type="hidden" id="edit-id">
 
-        <label class="muted">Назва:
-            <input type="text" id="edit-title" required>
-        </label>
+    <!-- УНІВЕРСАЛЬНЕ МОДАЛЬНЕ ВІКНО РЕДАГУВАННЯ -->
+    <dialog id="edit-modal" class="modal">
+        <form id="edit-form" class="stack-form">
+            <div class="panel__header">
+                <h2 id="edit-modal-title">Редагувати запис</h2>
+                <button type="button" id="close-modal-btn" class="delete-btn">✕</button>
+            </div>
+            
+            <input type="hidden" id="edit-collection">
+            <input type="hidden" id="edit-id">
 
-        <div class="form-row" id="edit-money-row">
-            <label class="muted">Сума (₴):
-                <input type="number" id="edit-amount">
+            <label class="muted">Назва:
+                <input type="text" id="edit-title" required>
             </label>
-            <label class="muted" id="edit-extra-wrap">Додаткові витрати (₴):
-                <input type="number" id="edit-extra">
-            </label>
-        </div>
 
-        <div class="form-row">
-            <label class="muted" id="edit-date-wrap">Дата / Число:
-                <input type="text" id="edit-date">
-            </label>
-            <label class="muted">Категорія:
-                <select id="edit-category"></select>
-            </label>
-        </div>
+            <div class="form-row" id="edit-money-row">
+                <label class="muted">Сума (₴):
+                    <input type="number" step="0.01" min="0" id="edit-amount">
+                </label>
+                <label class="muted" id="edit-extra-wrap">Додаткові витрати (₴):
+                    <input type="number" step="0.01" min="0" id="edit-extra">
+                </label>
+            </div>
 
-        <button type="submit" class="btn-primary">Зберегти зміни</button>
-    </form>
-</dialog>
-<!-- ЕКРАН АВТОРИЗАЦІЇ -->
-<div id="auth-screen" class="auth-overlay">
-    <article class="panel auth-card">
-        <h2 style="text-align: center;"> Вхід у Фінансовий Трекер</h2>
-        <p class="muted" style="text-align: center;">Введи email та пароль, які ти створила у Firebase</p>
-        <form id="login-form" class="stack-form">
-            <input type="email" id="login-email" placeholder="Email" required>
-            <input type="password" id="login-password" placeholder="Пароль" required>
-            <p id="login-error" class="text-danger" style="font-size: 0.85rem; display: none;"></p>
-            <button type="submit" class="btn-primary">Увійти</button>
+            <div class="form-row">
+                <label class="muted" id="edit-date-wrap">Дата / Число:
+                    <input type="text" id="edit-date">
+                </label>
+                <label class="muted">Категорія:
+                    <select id="edit-category"></select>
+                </label>
+            </div>
+
+            <button type="submit" class="btn-primary">Зберегти зміни</button>
         </form>
-    </article>
-</div>
+    </dialog>
+
+    <!-- ЕКРАН АВТОРИЗАЦІЇ -->
+    <div id="auth-screen" class="auth-overlay">
+        <article class="panel auth-card">
+            <h2 style="text-align: center;">Вхід у Фінансовий Трекер</h2>
+            <p class="muted" style="text-align: center;">Введіть email та пароль</p>
+            <form id="login-form" class="stack-form">
+                <input type="email" id="login-email" placeholder="Email" required>
+                <input type="password" id="login-password" placeholder="Пароль" required>
+                <p id="login-error" class="text-danger" style="font-size: 0.85rem; display: none;"></p>
+                <button type="submit" class="btn-primary">Увійти</button>
+            </form>
+        </article>
+    </div>
+
     <script type="module" src="js/app.js"></script>
 </body>
 </html>
