@@ -66,12 +66,17 @@ document.getElementById('next-month').addEventListener('click', () => {
 });
 
 // --- 4. ОБРОБНИКИ ФОРМ ---
-document.getElementById('category-form').addEventListener('submit', (e) => {
+document.getElementById('quick-expense-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    const name = document.getElementById('cat-name').value.trim();
-    const color = document.getElementById('cat-color').value;
-    if (!name) return;
-    state.categories.push({ id: 'cat_' + Date.now(), name, color });
+    state.transactions.unshift({
+        id: Date.now(),
+        date: selectedDate,
+        type: 'expense',
+        categoryId: document.getElementById('quick-exp-category').value,
+        title: document.getElementById('quick-exp-title').value.trim(),
+        amount: roundMoney(document.getElementById('quick-exp-amount').value),
+        wallet: document.getElementById('quick-exp-wallet').value
+    });
     e.target.reset();
     saveState();
     refreshUI();
@@ -267,10 +272,10 @@ function renderAllLists(yearMonth) {
     const optionsHtml = state.categories
         .map(c => `<option value="${c.id}">${c.name}</option>`)
         .join('');
-    ['inc-category', 'exp-category', 'bill-category', 'plan-category', 'shop-category'].forEach(selectId => {
-        const el = document.getElementById(selectId);
-        if (el) el.innerHTML = optionsHtml;
-    });
+    ['inc-category', 'exp-category', 'bill-category', 'plan-category', 'shop-category', 'quick-exp-category'].forEach(selectId => {
+    const el = document.getElementById(selectId);
+    if (el) el.innerHTML = optionsHtml;
+});
 
     document.getElementById('categories-list').innerHTML = state.categories.map(c => `
         <div class="list-item">

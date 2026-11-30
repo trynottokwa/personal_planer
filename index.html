@@ -68,28 +68,28 @@
 
         <!-- 1. ОГЛЯД І КАЛЕНДАР -->
         <section id="tab-overview" class="tab-content active">
-            <div class="bento-grid">
-                <article class="panel">
-                    <div class="panel__header">
-                        <h2>Календар подій</h2>
-                        <div class="calendar-nav">
-                            <button id="prev-month" type="button">←</button>
-                            <span id="calendar-month-name" class="badge">Листопад 2026</span>
-                            <button id="next-month" type="button">→</button>
-                        </div>
+            <article class="panel" style="margin-bottom: 20px;">
+                <div class="panel__header">
+                    <h2>⚡ Швидка витрата</h2>
+                    <span class="muted" style="font-size: 0.82rem;">Запишеться на обрану дату в календарі</span>
+                </div>
+                <form id="quick-expense-form" class="stack-form">
+                    <div class="form-row">
+                        <input type="text" id="quick-exp-title" placeholder="Назва (напр. EVA: щітка, кава)" required>
+                        <input type="number" step="0.01" min="0" id="quick-exp-amount" placeholder="Сума (₴)" required>
                     </div>
-                    <div id="calendar-grid" class="calendar-grid"></div>
-                    <div id="calendar-legend" class="calendar-legend"></div>
-                </article>
+                    <div class="form-row">
+                        <select id="quick-exp-category"></select>
+                        <select id="quick-exp-wallet">
+                            <option value="card">Картка</option>
+                            <option value="cash">Готівка</option>
+                        </select>
+                        <button type="submit" class="btn-primary">+ Додати</button>
+                    </div>
+                </form>
+            </article>
 
-                <article class="panel">
-                    <h2 id="selected-day-title">Обраний день</h2>
-                    <div id="day-details-box" class="day-details">
-                        <p class="muted">Обери день у календарі, щоб переглянути або додати запис.</p>
-                    </div>
-                </article>
-            </div>
-        </section>
+            <div class="bento-grid">
 
         <!-- 2. ФІНАНСИ ТА ЗМІНИ -->
         <section id="tab-finance" class="tab-content">
