@@ -48,12 +48,12 @@ navItems.forEach(btn => {
         navItems.forEach(item => item.classList.remove('active'));
         btn.classList.add('active');
         tabContents.forEach(section => section.classList.toggle('active', section.id === `tab-${targetTab}`));
-        pageTitle.textContent = btn.textContent.replace(/^[^\s]+\s/, '');
+        pageTitle.textContent = btn.textContent.trim();
         toggleMenu(false);
     });
 });
 
-// --- 3. НАВІГАЦІЯ КАЛЕНДАРЯ ---
+// --- 3. НАВІГАЦІЯ КАЛЕНДАРЯ ТА ДНІВ ---
 document.getElementById('prev-month').addEventListener('click', () => {
     currentMonth--;
     if (currentMonth < 0) { currentMonth = 11; currentYear--; }
@@ -336,9 +336,9 @@ function renderAllLists(yearMonth) {
 
     const currentBalances = calculateBalances(yearMonth);
     const walletsMeta = [
-        { key: 'card', label: ' Картка', current: currentBalances.card, initial: state.initialBalances.card },
-        { key: 'cash', label: ' Готівка', current: currentBalances.cash, initial: state.initialBalances.cash },
-        { key: 'savings', label: ' Скарбничка', current: currentBalances.savings, initial: state.initialBalances.savings }
+        { key: 'card', label: 'Картка', current: currentBalances.card, initial: state.initialBalances.card },
+        { key: 'cash', label: 'Готівка', current: currentBalances.cash, initial: state.initialBalances.cash },
+        { key: 'savings', label: 'Скарбничка', current: currentBalances.savings, initial: state.initialBalances.savings }
     ];
 
     document.getElementById('wallets-reconcile-list').innerHTML = walletsMeta.map(w => `
@@ -366,13 +366,13 @@ function renderAllLists(yearMonth) {
             const net = roundMoney(tx.amount - (tx.extraCosts || 0));
             amountHtml = `<span class="text-success">+${net} ₴</span> <small class="muted">(${tx.amount} - ${tx.extraCosts})</small>`;
         } else if (tx.type === 'transfer_to_savings') {
-            amountHtml = `<span class="text-accent">→ У скарбничку: ${tx.amount} ₴</span>`;
+            amountHtml = `<span class="text-accent">У скарбничку: ${tx.amount} ₴</span>`;
         } else if (tx.type === 'transfer_from_savings') {
-            amountHtml = `<span class="text-accent">← Зі скарбнички: ${tx.amount} ₴</span>`;
+            amountHtml = `<span class="text-accent">Зі скарбнички: ${tx.amount} ₴</span>`;
         } else if (tx.type === 'card_to_cash') {
-            amountHtml = `<span class="text-accent">⇄ Картка → Готівка: ${tx.amount} ₴</span>`;
+            amountHtml = `<span class="text-accent">Картка → Готівка: ${tx.amount} ₴</span>`;
         } else if (tx.type === 'cash_to_card') {
-            amountHtml = `<span class="text-accent">⇄ Готівка → Картка: ${tx.amount} ₴</span>`;
+            amountHtml = `<span class="text-accent">Готівка → Картка: ${tx.amount} ₴</span>`;
         } else {
             amountHtml = `<span class="text-danger">-${tx.amount} ₴</span>`;
         }
@@ -450,10 +450,10 @@ function renderAllLists(yearMonth) {
             <div class="list-item ${plan.done ? 'is-done' : ''}">
                 <div class="list-item__left">
                     <input type="checkbox" class="checkbox-custom" ${plan.done ? 'checked' : ''} onchange="togglePlan(${plan.id})">
-                    <span class="dot" style="background:${cat ? cat.color : '#818cf8'}; width:10px; height:10px;"></span>
+                    <span class="dot" style="background:${cat ? cat.color : '#c084fc'}; width:10px; height:10px;"></span>
                     <div>
                         <strong>${plan.title}</strong>
-                        ${plan.date ? `<div class="muted" style="font-size:0.8rem;">📅 ${plan.date}</div>` : `<div class="muted" style="font-size:0.8rem;">Без дати</div>`}
+                        <div class="muted" style="font-size:0.8rem;">${plan.date ? plan.date : 'Без дати'}</div>
                     </div>
                 </div>
                 <div>
@@ -487,8 +487,9 @@ function renderDayDetails(dateStr) {
     const titleEl = document.getElementById('selected-day-title');
     const boxEl = document.getElementById('day-details-box');
     const dayNumber = Number(dateStr.split('-')[2]);
+    const yearMonth = dateStr.slice(0, 7);
 
-    titleEl.textContent = `Події на ${dateStr}`;
+    titleEl.textContent = `Огляд за ${dateStr}`;
 
     const dayTx = state.transactions.filter(t => t.date === dateStr);
     const dayPlans = state.plans.filter(p => p.date === dateStr);
@@ -499,34 +500,117 @@ function renderDayDetails(dateStr) {
         return;
     }
 
-    let html = '<div class="items-list">';
-    dayTx.forEach(tx => {
-        let badgeHtml = '';
-        if (tx.type === 'income') {
-            const net = roundMoney(tx.amount - (tx.extraCosts || 0));
-            badgeHtml = `<span class="text-success">+${net} ₴</span>`;
-        } else if (tx.type === 'transfer_to_savings') {
-            badgeHtml = `<span class="text-accent">У скарбничку: ${tx.amount} ₴</span>`;
-        } else if (tx.type === 'transfer_from_savings') {
-            badgeHtml = `<span class="text-accent">Зі скарбнички: ${tx.amount} ₴</span>`;
-        } else if (tx.type === 'card_to_cash') {
-            badgeHtml = `<span class="text-accent">Картка → Готівка: ${tx.amount} ₴</span>`;
-        } else if (tx.type === 'cash_to_card') {
-            badgeHtml = `<span class="text-accent">Готівка → Картка: ${tx.amount} ₴</span>`;
-        } else {
-            badgeHtml = `<span class="text-danger">-${roundMoney(tx.amount)} ₴</span>`;
-        }
-        html += `<div class="list-item">
-            <strong>${tx.title}</strong>
-            ${badgeHtml}
-        </div>`;
-    });
-    dayPlans.forEach(p => {
-        html += `<div class="list-item"><span>📌 ${p.title}</span></div>`;
-    });
-    dayBills.forEach(b => {
-        html += `<div class="list-item" style="border: 1px solid var(--warning);"><span>🔄 Оплата: ${b.title} — <strong>${b.amount} ₴</strong></span></div>`;
-    });
+    let html = '<div style="display: flex; flex-direction: column; gap: 20px;">';
+
+    if (dayPlans.length || dayBills.length) {
+        const doneCount = dayPlans.filter(p => p.done).length + dayBills.filter(b => b.paidMonths?.includes(yearMonth)).length;
+        const totalTasks = dayPlans.length + dayBills.length;
+
+        html += `
+            <div>
+                <div class="panel__header" style="margin-bottom: 10px;">
+                    <span class="muted" style="font-weight: 600; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em;">Плани та платежі</span>
+                    <span class="badge" style="font-size: 0.78rem;">${doneCount} / ${totalTasks}</span>
+                </div>
+                <div class="items-list" style="max-height: none;">
+        `;
+
+        dayBills.forEach(b => {
+            const isPaid = b.paidMonths && b.paidMonths.includes(yearMonth);
+            html += `
+                <div class="list-item ${isPaid ? 'is-done' : ''}" style="border-color: ${isPaid ? 'var(--border-color)' : 'var(--warning)'};">
+                    <div class="list-item__left">
+                        <input type="checkbox" class="checkbox-custom" ${isPaid ? 'checked' : ''} onchange="toggleBillPaid(${b.id}, '${yearMonth}')">
+                        <div>
+                            <strong>${b.title}</strong>
+                            <div class="muted" style="font-size: 0.78rem;">${isPaid ? 'Сплачено цього місяця' : 'Обов’язковий платіж'}</div>
+                        </div>
+                    </div>
+                    <strong>${b.amount} ₴</strong>
+                </div>
+            `;
+        });
+
+        dayPlans.forEach(p => {
+            const cat = state.categories.find(c => c.id === p.categoryId);
+            html += `
+                <div class="list-item ${p.done ? 'is-done' : ''}">
+                    <div class="list-item__left">
+                        <input type="checkbox" class="checkbox-custom" ${p.done ? 'checked' : ''} onchange="togglePlan(${p.id})">
+                        <span class="dot" style="background:${cat ? cat.color : '#c084fc'}; width:10px; height:10px;"></span>
+                        <strong>${p.title}</strong>
+                    </div>
+                    <button class="delete-btn" onclick="openEditModal('plans', ${p.id})" title="Редагувати">✎</button>
+                </div>
+            `;
+        });
+
+        html += `</div></div>`;
+    }
+
+    if (dayTx.length) {
+        const daySpent = roundMoney(
+            dayTx.filter(t => t.type === 'expense').reduce((sum, t) => sum + roundMoney(t.amount), 0)
+        );
+        const dayEarned = roundMoney(
+            dayTx.filter(t => t.type === 'income').reduce((sum, t) => sum + roundMoney(t.amount - (t.extraCosts || 0)), 0)
+        );
+
+        let summaryBadges = '';
+        if (dayEarned > 0) summaryBadges += `<span class="text-success" style="font-weight: 600; font-size: 0.85rem;">+${dayEarned} ₴</span>`;
+        if (daySpent > 0) summaryBadges += `<span class="text-danger" style="font-weight: 600; font-size: 0.85rem;">-${daySpent} ₴</span>`;
+
+        html += `
+            <div>
+                <div class="panel__header" style="margin-bottom: 10px;">
+                    <span class="muted" style="font-weight: 600; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em;">Фінанси за день</span>
+                    <div style="display: flex; gap: 10px;">${summaryBadges}</div>
+                </div>
+                <div class="items-list" style="max-height: none;">
+        `;
+
+        dayTx.forEach(tx => {
+            const cat = state.categories.find(c => c.id === tx.categoryId);
+            const walletText = (tx.type === 'card_to_cash' || tx.type === 'cash_to_card')
+                ? 'Між рахунками'
+                : (tx.wallet === 'cash' ? 'Готівка' : 'Картка');
+
+            let badgeHtml = '';
+            if (tx.type === 'income') {
+                const net = roundMoney(tx.amount - (tx.extraCosts || 0));
+                badgeHtml = `<span class="text-success">+${net} ₴</span>`;
+            } else if (tx.type === 'transfer_to_savings') {
+                badgeHtml = `<span class="text-accent">У скарбничку: ${tx.amount} ₴</span>`;
+            } else if (tx.type === 'transfer_from_savings') {
+                badgeHtml = `<span class="text-accent">Зі скарбнички: ${tx.amount} ₴</span>`;
+            } else if (tx.type === 'card_to_cash') {
+                badgeHtml = `<span class="text-accent">Картка → Готівка: ${tx.amount} ₴</span>`;
+            } else if (tx.type === 'cash_to_card') {
+                badgeHtml = `<span class="text-accent">Готівка → Картка: ${tx.amount} ₴</span>`;
+            } else {
+                badgeHtml = `<span class="text-danger">-${roundMoney(tx.amount)} ₴</span>`;
+            }
+
+            html += `
+                <div class="list-item">
+                    <div class="list-item__left">
+                        <span class="dot" style="background:${cat ? cat.color : '#888'}; width:10px; height:10px;"></span>
+                        <div>
+                            <strong>${tx.title}</strong>
+                            <div class="muted" style="font-size: 0.78rem;">${cat ? cat.name : 'Без категорії'} • ${walletText}</div>
+                        </div>
+                    </div>
+                    <div class="list-item__left">
+                        ${badgeHtml}
+                        <button class="delete-btn" onclick="openEditModal('transactions', ${tx.id})" title="Редагувати">✎</button>
+                    </div>
+                </div>
+            `;
+        });
+
+        html += `</div></div>`;
+    }
+
     html += '</div>';
     boxEl.innerHTML = html;
 }

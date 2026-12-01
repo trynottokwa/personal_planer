@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Мій Простір — Планер та Фінанси</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/variables.css">
     <link rel="stylesheet" href="css/style.css">
 </head>
@@ -20,15 +20,15 @@
         </div>
 
         <nav class="sidebar__nav">
-            <button class="nav-item active" data-tab="overview"> Огляд і Календар</button>
-            <button class="nav-item" data-tab="finance"> Фінанси та робочі зміни</button>
-            <button class="nav-item" data-tab="bills"> Обов'язкові платежі</button>
-            <button class="nav-item" data-tab="planner"> Планер та Покупки</button>
-            <button class="nav-item" data-tab="settings"> Категорії та Рахунки</button>
+            <button class="nav-item active" data-tab="overview">Огляд і Календар</button>
+            <button class="nav-item" data-tab="finance">Фінанси та робочі зміни</button>
+            <button class="nav-item" data-tab="bills">Обов'язкові платежі</button>
+            <button class="nav-item" data-tab="planner">Планер та Покупки</button>
+            <button class="nav-item" data-tab="settings">Категорії та Рахунки</button>
         </nav>
 
         <div class="sidebar__footer">
-            <button id="logout-btn" class="btn-outline" type="button" style="color: var(--danger);"> Вийти з акаунту</button>
+            <button id="logout-btn" class="btn-outline" type="button" style="color: var(--danger);">Вийти з акаунту</button>
         </div>
     </aside>
 
@@ -38,7 +38,7 @@
             <button id="open-menu-btn" class="icon-btn" type="button" aria-label="Відкрити меню">☰</button>
             <div>
                 <h1 id="page-title">Огляд і Календар</h1>
-                <span class="muted" id="current-date-subtitle">2026-11</span>
+                <span class="muted" id="current-date-subtitle">2026-12</span>
             </div>
         </div>
     </header>
@@ -70,12 +70,12 @@
         <section id="tab-overview" class="tab-content active">
             <article class="panel" style="margin-bottom: 20px;">
                 <div class="panel__header">
-                    <h2> Швидка витрата</h2>
+                    <h2>Швидка витрата</h2>
                     <span class="muted" style="font-size: 0.82rem;">Запишеться на обрану дату в календарі</span>
                 </div>
                 <form id="quick-expense-form" class="stack-form">
                     <div class="form-row">
-                        <input type="text" id="quick-exp-title" placeholder="Назва (напр.: проїзд, кава)" required>
+                        <input type="text" id="quick-exp-title" placeholder="Назва (напр. EVA: щітка, кава)" required>
                         <input type="number" step="0.01" min="0" id="quick-exp-amount" placeholder="Сума (₴)" required>
                     </div>
                     <div class="form-row">
@@ -95,7 +95,7 @@
                         <h2>Календар подій</h2>
                         <div class="calendar-nav">
                             <button id="prev-month" type="button">←</button>
-                            <span id="calendar-month-name" class="badge">Листопад 2026</span>
+                            <span id="calendar-month-name" class="badge">Грудень 2026</span>
                             <button id="next-month" type="button">→</button>
                         </div>
                     </div>
@@ -104,18 +104,18 @@
                 </article>
 
                 <article class="panel">
-    <div class="panel__header">
-        <h2 id="selected-day-title">Обраний день</h2>
-        <div class="calendar-nav">
-            <button id="prev-day-btn" type="button" title="Попередній день">←</button>
-            <button id="today-day-btn" type="button" style="width: auto; padding: 0 10px; font-size: 0.8rem;">Сьогодні</button>
-            <button id="next-day-btn" type="button" title="Наступний день">→</button>
-        </div>
-    </div>
-    <div id="day-details-box" class="day-details">
-        <p class="muted">Обери день у календарі, щоб переглянути або додати запис.</p>
-    </div>
-</article>
+                    <div class="panel__header">
+                        <h2 id="selected-day-title">Обраний день</h2>
+                        <div class="calendar-nav">
+                            <button id="prev-day-btn" type="button" title="Попередній день">←</button>
+                            <button id="today-day-btn" type="button" style="width: auto; padding: 0 12px; font-size: 0.8rem;">Сьогодні</button>
+                            <button id="next-day-btn" type="button" title="Наступний день">→</button>
+                        </div>
+                    </div>
+                    <div id="day-details-box" class="day-details">
+                        <p class="muted">Обери день у календарі, щоб переглянути або додати запис.</p>
+                    </div>
+                </article>
             </div>
         </section>
 
@@ -181,7 +181,7 @@
                 <article class="panel">
                     <h2>Додати регулярний платіж</h2>
                     <form id="bill-form" class="stack-form">
-                        <input type="text" id="bill-title" placeholder="Назва (Квартира, Wi-Fi, YouTube, Розстрочка...)" required>
+                        <input type="text" id="bill-title" placeholder="Назва (Квартира, Wi-Fi, YouTube, Манікюр, Розстрочка...)" required>
                         <div class="form-row">
                             <input type="number" step="0.01" min="0" id="bill-amount" placeholder="Сума (₴)" required>
                             <input type="number" min="1" max="31" id="bill-day" placeholder="Число оплати (1-31)" required>
@@ -211,28 +211,28 @@
         </section>
 
         <!-- 4. ПЛАНЕР ТА ПОКУПКИ -->
-<section id="tab-planner" class="tab-content">
-    <div class="horizon-bar">
-        <button class="horizon-btn active" data-horizon="today">Сьогодні</button>
-        <button class="horizon-btn" data-horizon="week">На 7 днів</button>
-        <button class="horizon-btn" data-horizon="month">На Місяць</button>
-        <button class="horizon-btn" data-horizon="all">Усі / Без дати</button>
-    </div>
+        <section id="tab-planner" class="tab-content">
+            <div class="horizon-bar">
+                <button class="horizon-btn active" data-horizon="today">Сьогодні</button>
+                <button class="horizon-btn" data-horizon="week">На 7 днів</button>
+                <button class="horizon-btn" data-horizon="month">На Місяць</button>
+                <button class="horizon-btn" data-horizon="all">Усі / Без дати</button>
+            </div>
 
-    <div class="bento-grid">
-        <article class="panel">
-            <h2>Справи та регулярні активності</h2>
-            <form id="plan-form" class="stack-form">
-                <input type="text" id="plan-title" placeholder="Задача або подія (напр. Зал, Манікюр, 3D-урок)" required>
-                <div class="form-row">
-                    <input type="date" id="plan-date" title="Дата для календаря (необов'язково)">
-                    <select id="plan-category"></select>
-                </div>
-                <button type="submit" class="btn-primary">+ Додати в планер</button>
-            </form>
-            <input type="search" id="plan-search" placeholder="🔍 Пошук справи за назвою...">
-            <div id="plans-list" class="items-list"></div>
-        </article>
+            <div class="bento-grid">
+                <article class="panel">
+                    <h2>Справи та регулярні активності</h2>
+                    <form id="plan-form" class="stack-form">
+                        <input type="text" id="plan-title" placeholder="Задача або подія (напр. Зал, Манікюр, 3D-урок)" required>
+                        <div class="form-row">
+                            <input type="date" id="plan-date" title="Дата для календаря (необов'язково)">
+                            <select id="plan-category"></select>
+                        </div>
+                        <button type="submit" class="btn-primary">+ Додати в планер</button>
+                    </form>
+                    <input type="search" id="plan-search" placeholder="Пошук справи за назвою...">
+                    <div id="plans-list" class="items-list"></div>
+                </article>
 
                 <article class="panel">
                     <h2>Список покупок</h2>
@@ -255,14 +255,14 @@
                 <article class="panel">
                     <h2>Конструктор категорій і тегів</h2>
                     <div class="form-row">
-                        <button type="button" class="btn-outline" onclick="setTheme('')">🌑 Темна</button>
-                        <button type="button" class="btn-outline" onclick="setTheme('cream')">🥛 Світла</button>
-                        <button type="button" class="btn-outline" onclick="setTheme('mocha')">🌸 Mocha</button>
+                        <button type="button" class="btn-outline" onclick="setTheme('')">Темна</button>
+                        <button type="button" class="btn-outline" onclick="setTheme('cream')">Світла</button>
+                        <button type="button" class="btn-outline" onclick="setTheme('mocha')">Mocha</button>
                     </div>
                     <form id="category-form" class="stack-form">
                         <div class="form-row">
-                            <input type="text" id="cat-name" placeholder="Назва (напр. 3D, Таксі)" required>
-                            <input type="color" id="cat-color" value="#818cf8" title="Колір для календаря">
+                            <input type="text" id="cat-name" placeholder="Назва (напр. Манікюр, 3D, Таксі)" required>
+                            <input type="color" id="cat-color" value="#c084fc" title="Колір для календаря">
                         </div>
                         <button type="submit" class="btn-primary">+ Додати категорію</button>
                     </form>

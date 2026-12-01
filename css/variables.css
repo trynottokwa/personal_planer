@@ -1,100 +1,118 @@
 :root {
-    --bg-body: #0c0e14;
-    --bg-surface: #151822;
-    --bg-surface-hover: #1d2130;
-    --bg-input: #1f2433;
+    --bg-body: #0d0a12;
+    --bg-surface: rgba(25, 20, 34, 0.68);
+    --bg-surface-hover: rgba(36, 29, 48, 0.82);
+    --bg-input: rgba(255, 255, 255, 0.05);
 
-    --bg-sidebar: #131620;
-    --text-sidebar: #f8fafc;
-    --text-sidebar-muted: #94a3b8;
-    --border-sidebar: rgba(255, 255, 255, 0.08);
+    --bg-sidebar: rgba(20, 16, 28, 0.88);
+    --text-sidebar: #faf7fc;
+    --text-sidebar-muted: #a69bb3;
+    --border-sidebar: rgba(255, 255, 255, 0.1);
 
-    --text-main: #f8fafc;
-    --text-muted: #94a3b8;
+    --text-main: #faf7fc;
+    --text-muted: #a69bb3;
 
-    --accent: #818cf8;
-    --accent-2: #c084fc;
-    --accent-hover: #6366f1;
+    --accent: #c084fc;
+    --accent-2: #f472b6;
+    --accent-hover: #a855f7;
     --success: #34d399;
-    --danger: #f87171;
+    --danger: #fb7185;
     --warning: #fbbf24;
 
-    /* Відтінки та фігури для 4 карток балансу */
-    --kpi-1-bg: linear-gradient(145deg, #171b29, #1d2236);
-    --kpi-2-bg: linear-gradient(145deg, #1a1924, #262230);
-    --kpi-3-bg: linear-gradient(145deg, #1e1726, #2b1d36);
-    --kpi-4-bg: linear-gradient(145deg, #132022, #172b2b);
-    --kpi-shape: rgba(255, 255, 255, 0.04);
+    /* М'які фонові аура-сфери */
+    --orb-1: rgba(192, 132, 252, 0.22);
+    --orb-2: rgba(244, 114, 182, 0.18);
+    --orb-3: rgba(129, 140, 248, 0.16);
 
-    --border-color: rgba(255, 255, 255, 0.08);
-    --radius-lg: 22px;
-    --radius-md: 14px;
-    --radius-sm: 10px;
-    --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.28);
+    /* Градієнти для 4 карток балансу */
+    --kpi-1-bg: linear-gradient(135deg, rgba(139, 92, 246, 0.24), rgba(236, 72, 153, 0.16));
+    --kpi-2-bg: linear-gradient(135deg, rgba(244, 114, 182, 0.22), rgba(251, 146, 60, 0.15));
+    --kpi-3-bg: linear-gradient(135deg, rgba(192, 132, 252, 0.26), rgba(96, 165, 250, 0.16));
+    --kpi-4-bg: linear-gradient(135deg, rgba(52, 211, 153, 0.2), rgba(167, 139, 250, 0.14));
+    --kpi-glow: rgba(255, 255, 255, 0.12);
 
-    --font-main: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --border-color: rgba(255, 255, 255, 0.11);
+    --glass-highlight: rgba(255, 255, 255, 0.16);
+    --radius-lg: 24px;
+    --radius-md: 16px;
+    --radius-sm: 12px;
+    --shadow-card: 0 14px 36px rgba(5, 3, 10, 0.42);
+
+    --font-main: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-script: 'Cormorant Garamond', Georgia, serif;
 }
 
 [data-theme="cream"] {
-    --bg-body: #f5f2eb;
-    --bg-surface: #ffffff;
-    --bg-surface-hover: #f3efe6;
-    --bg-input: #f7f4ed;
+    --bg-body: #f7f3f0;
+    --bg-surface: rgba(255, 255, 255, 0.68);
+    --bg-surface-hover: rgba(255, 255, 255, 0.88);
+    --bg-input: rgba(255, 255, 255, 0.62);
 
-    /* Контрастний темний плаваючий сайдбар як на референсі */
-    --bg-sidebar: #18181b;
-    --text-sidebar: #fafaf9;
-    --text-sidebar-muted: #a8a29e;
-    --border-sidebar: rgba(255, 255, 255, 0.1);
+    --bg-sidebar: rgba(255, 255, 255, 0.82);
+    --text-sidebar: #261e29;
+    --text-sidebar-muted: #7b6f80;
+    --border-sidebar: rgba(255, 255, 255, 0.85);
 
-    --text-main: #18181b;
-    --text-muted: #6b6661;
+    --text-main: #261e29;
+    --text-muted: #7b6f80;
 
-    --accent: #6366f1;
-    --accent-2: #a855f7;
-    --accent-hover: #4f46e5;
-    --success: #15803d;
-    --danger: #dc2626;
+    --accent: #a855f7;
+    --accent-2: #ec4899;
+    --accent-hover: #9333ea;
+    --success: #0d9488;
+    --danger: #e11d48;
     --warning: #d97706;
 
-    /* Пастельні картки балансу: лаванда, масло, пудра, шавлія */
-    --kpi-1-bg: linear-gradient(145deg, #eef2ff, #e0e7ff);
-    --kpi-2-bg: linear-gradient(145deg, #fef9c3, #fef08a);
-    --kpi-3-bg: linear-gradient(145deg, #fce7f3, #fbcfe8);
-    --kpi-4-bg: linear-gradient(145deg, #dcfce7, #bbf7d0);
-    --kpi-shape: rgba(24, 24, 27, 0.06);
+    /* Пастельні аура-хмаринки на світлому фоні */
+    --orb-1: rgba(244, 114, 182, 0.28);
+    --orb-2: rgba(192, 132, 252, 0.26);
+    --orb-3: rgba(253, 186, 116, 0.28);
 
-    --border-color: rgba(24, 24, 27, 0.08);
-    --shadow-card: 0 8px 24px rgba(24, 24, 27, 0.05);
+    /* Райдужні перламутрові картки балансу */
+    --kpi-1-bg: linear-gradient(135deg, rgba(233, 213, 255, 0.78), rgba(252, 231, 243, 0.78));
+    --kpi-2-bg: linear-gradient(135deg, rgba(254, 215, 170, 0.65), rgba(252, 231, 243, 0.78));
+    --kpi-3-bg: linear-gradient(135deg, rgba(251, 207, 232, 0.82), rgba(221, 214, 254, 0.78));
+    --kpi-4-bg: linear-gradient(135deg, rgba(204, 251, 241, 0.75), rgba(233, 213, 255, 0.72));
+    --kpi-glow: rgba(255, 255, 255, 0.85);
+
+    --border-color: rgba(255, 255, 255, 0.85);
+    --glass-highlight: rgba(255, 255, 255, 0.95);
+    --shadow-card: 0 12px 32px rgba(139, 92, 246, 0.08);
 }
 
 [data-theme="mocha"] {
-    --bg-body: #130f12;
-    --bg-surface: #1e171c;
-    --bg-surface-hover: #281f25;
-    --bg-input: #2b2128;
+    --bg-body: #160e15;
+    --bg-surface: rgba(38, 23, 35, 0.66);
+    --bg-surface-hover: rgba(52, 31, 48, 0.82);
+    --bg-input: rgba(255, 228, 242, 0.06);
 
-    --bg-sidebar: #191317;
+    --bg-sidebar: rgba(30, 18, 28, 0.88);
     --text-sidebar: #fdf2f8;
-    --text-sidebar-muted: #b39ca8;
-    --border-sidebar: rgba(244, 114, 182, 0.16);
+    --text-sidebar-muted: #c4a7b7;
+    --border-sidebar: rgba(249, 168, 212, 0.18);
 
     --text-main: #fdf2f8;
-    --text-muted: #b39ca8;
+    --text-muted: #c4a7b7;
 
     --accent: #f472b6;
-    --accent-2: #c084fc;
+    --accent-2: #f9a8d4;
     --accent-hover: #ec4899;
     --success: #34d399;
     --danger: #fb7185;
     --warning: #fbbf24;
 
-    --kpi-1-bg: linear-gradient(145deg, #211924, #2b1f30);
-    --kpi-2-bg: linear-gradient(145deg, #241a1e, #302127);
-    --kpi-3-bg: linear-gradient(145deg, #2b1926, #3b1e33);
-    --kpi-4-bg: linear-gradient(145deg, #192224, #1f2e30);
-    --kpi-shape: rgba(244, 114, 182, 0.08);
+    /* Оксамитове рожево-сливове світіння */
+    --orb-1: rgba(244, 114, 182, 0.28);
+    --orb-2: rgba(217, 70, 239, 0.18);
+    --orb-3: rgba(251, 113, 133, 0.18);
 
-    --border-color: rgba(244, 114, 182, 0.14);
-    --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.32);
+    --kpi-1-bg: linear-gradient(135deg, rgba(244, 114, 182, 0.26), rgba(192, 132, 252, 0.18));
+    --kpi-2-bg: linear-gradient(135deg, rgba(251, 113, 133, 0.22), rgba(253, 186, 116, 0.14));
+    --kpi-3-bg: linear-gradient(135deg, rgba(249, 168, 212, 0.3), rgba(232, 121, 249, 0.18));
+    --kpi-4-bg: linear-gradient(135deg, rgba(52, 211, 153, 0.18), rgba(244, 114, 182, 0.16));
+    --kpi-glow: rgba(253, 242, 248, 0.22);
+
+    --border-color: rgba(249, 168, 212, 0.18);
+    --glass-highlight: rgba(253, 242, 248, 0.24);
+    --shadow-card: 0 14px 36px rgba(10, 4, 9, 0.48);
 }

@@ -5,6 +5,8 @@
 }
 
 body {
+    position: relative;
+    min-height: 100vh;
     background-color: var(--bg-body);
     color: var(--text-main);
     font-family: var(--font-main);
@@ -12,15 +14,45 @@ body {
     padding: 24px;
     max-width: 1280px;
     margin: 0 auto;
-    transition: background-color 0.25s ease, color 0.25s ease;
+    overflow-x: hidden;
+    transition: background-color 0.3s ease, color 0.3s ease;
 }
 
-/* --- ПЛАВАЮЧЕ ВИСУВНЕ МЕНЮ --- */
+/* М'які фонові аура-хмаринки */
+body::before,
+body::after {
+    content: '';
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(95px);
+    pointer-events: none;
+    z-index: -1;
+    transition: background 0.4s ease;
+}
+
+body::before {
+    width: 480px;
+    height: 480px;
+    top: -110px;
+    left: -80px;
+    background: radial-gradient(circle, var(--orb-1), var(--orb-3) 65%, transparent 100%);
+}
+
+body::after {
+    width: 520px;
+    height: 520px;
+    bottom: -140px;
+    right: -90px;
+    background: radial-gradient(circle, var(--orb-2), var(--orb-1) 65%, transparent 100%);
+}
+
+/* --- ПЛАВАЮЧЕ МАТОВЕ БІЧНЕ МЕНЮ --- */
 .sidebar-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
-    backdrop-filter: blur(4px);
+    background: rgba(10, 6, 16, 0.35);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.25s ease;
@@ -39,14 +71,16 @@ body {
     bottom: 16px;
     width: 276px;
     background: var(--bg-sidebar);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
     color: var(--text-sidebar);
     border: 1px solid var(--border-sidebar);
-    border-radius: 26px;
+    border-radius: 28px;
     padding: 24px 18px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--shadow-card), inset 0 1px 1px var(--glass-highlight);
     transform: translateX(calc(-100% - 32px));
     transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
     z-index: 100;
@@ -61,21 +95,18 @@ body {
     justify-content: space-between;
     align-items: center;
     padding-bottom: 16px;
-    border-bottom: 1px solid var(--border-sidebar);
+    border-bottom: 1px solid var(--border-color);
 }
 
 .sidebar__logo {
-    font-size: 1.25rem;
+    font-family: var(--font-script);
+    font-style: italic;
+    font-size: 1.85rem;
     font-weight: 700;
+    letter-spacing: 0.01em;
     background: linear-gradient(135deg, var(--accent), var(--accent-2));
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
-}
-
-.sidebar .icon-btn {
-    background: rgba(255, 255, 255, 0.06);
-    color: var(--text-sidebar);
-    border-color: var(--border-sidebar);
 }
 
 .sidebar__nav {
@@ -92,27 +123,22 @@ body {
     gap: 8px;
 }
 
-.sidebar__footer .btn-outline {
-    border-color: var(--border-sidebar);
-    background: rgba(255, 255, 255, 0.04);
-}
-
 .nav-item {
     background: transparent;
     color: var(--text-sidebar-muted);
-    border: none;
+    border: 1px solid transparent;
     padding: 12px 16px;
-    border-radius: 14px;
+    border-radius: 16px;
     text-align: left;
     font-family: inherit;
-    font-size: 0.95rem;
+    font-size: 0.94rem;
     font-weight: 500;
     cursor: pointer;
     transition: all 0.2s ease;
 }
 
 .nav-item:hover {
-    background: rgba(255, 255, 255, 0.07);
+    background: var(--bg-input);
     color: var(--text-sidebar);
 }
 
@@ -120,16 +146,18 @@ body {
     background: linear-gradient(135deg, var(--accent), var(--accent-2));
     color: #ffffff;
     font-weight: 600;
-    box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 32%, transparent);
+    box-shadow:
+        0 8px 20px color-mix(in srgb, var(--accent) 32%, transparent),
+        inset 0 1px 2px rgba(255, 255, 255, 0.45);
 }
 
 .btn-outline {
     width: 100%;
-    padding: 10px 14px;
-    background: transparent;
+    padding: 11px 14px;
+    background: var(--bg-input);
     border: 1px solid var(--border-color);
     color: var(--text-muted);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     font-family: inherit;
     font-size: 0.88rem;
     font-weight: 500;
@@ -140,7 +168,7 @@ body {
 .btn-outline:hover {
     border-color: var(--accent);
     color: var(--text-main);
-    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 /* --- ШАПКА --- */
@@ -159,16 +187,18 @@ body {
 
 .icon-btn {
     background: var(--bg-surface);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     color: var(--text-main);
     border: 1px solid var(--border-color);
     width: 44px;
     height: 44px;
-    border-radius: 14px;
-    font-size: 1.2rem;
+    border-radius: 16px;
+    font-size: 1.15rem;
     cursor: pointer;
     display: grid;
     place-items: center;
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-card), inset 0 1px 1px var(--glass-highlight);
     transition: all 0.2s ease;
 }
 
@@ -196,28 +226,31 @@ body {
     position: relative;
     overflow: hidden;
     background: var(--bg-surface);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
     padding: 20px 22px;
     border-radius: var(--radius-lg);
     border: 1px solid var(--border-color);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-card), inset 0 1px 2px var(--glass-highlight);
     display: flex;
     flex-direction: column;
     gap: 8px;
-    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    transition: transform 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
 }
 
+/* М'який пухнастий блік у кутку картки */
 .kpi-card::after {
     content: '';
     position: absolute;
-    right: -16px;
-    top: -16px;
-    width: 82px;
-    height: 82px;
-    border-radius: 26px;
-    background: var(--kpi-shape);
-    transform: rotate(18deg);
+    right: -18px;
+    top: -18px;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--kpi-glow), transparent 70%);
+    filter: blur(6px);
     pointer-events: none;
-    transition: transform 0.3s ease;
+    transition: transform 0.35s ease;
 }
 
 .kpi-card:hover {
@@ -226,7 +259,7 @@ body {
 }
 
 .kpi-card:hover::after {
-    transform: rotate(28deg) scale(1.08);
+    transform: scale(1.18);
 }
 
 .kpi-card:nth-child(1) { background: var(--kpi-1-bg); }
@@ -235,7 +268,7 @@ body {
 .kpi-card:nth-child(4) { background: var(--kpi-4-bg); }
 
 .kpi-card__label {
-    font-size: 0.86rem;
+    font-size: 0.85rem;
     font-weight: 600;
     color: var(--text-muted);
     position: relative;
@@ -273,17 +306,19 @@ body {
 
 .panel {
     background: var(--bg-surface);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
     padding: 24px;
     border-radius: var(--radius-lg);
     border: 1px solid var(--border-color);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-card), inset 0 1px 1px var(--glass-highlight);
     display: flex;
     flex-direction: column;
     gap: 16px;
 }
 
 .panel h2 {
-    font-size: 1.15rem;
+    font-size: 1.14rem;
     font-weight: 700;
     letter-spacing: -0.01em;
 }
@@ -296,12 +331,14 @@ body {
 }
 
 .badge {
-    background: color-mix(in srgb, var(--accent) 15%, transparent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
     color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
     padding: 5px 14px;
     border-radius: 999px;
     font-size: 0.84rem;
     font-weight: 600;
+    box-shadow: inset 0 1px 1px var(--glass-highlight);
 }
 
 /* --- КАЛЕНДАР --- */
@@ -319,6 +356,7 @@ body {
     height: 32px;
     border-radius: 999px;
     cursor: pointer;
+    box-shadow: inset 0 1px 1px var(--glass-highlight);
     transition: all 0.2s ease;
 }
 
@@ -359,6 +397,7 @@ body {
 
 .calendar-day:hover {
     border-color: var(--accent);
+    background: var(--bg-surface-hover);
     transform: translateY(-1px);
 }
 
@@ -366,9 +405,10 @@ body {
     border-color: var(--accent);
     background: linear-gradient(
         135deg,
-        color-mix(in srgb, var(--accent) 20%, transparent),
-        color-mix(in srgb, var(--accent-2) 16%, transparent)
+        color-mix(in srgb, var(--accent) 24%, transparent),
+        color-mix(in srgb, var(--accent-2) 20%, transparent)
     );
+    box-shadow: inset 0 1px 2px var(--glass-highlight);
     font-weight: 700;
 }
 
@@ -380,6 +420,7 @@ body {
 
 .calendar-day.empty:hover {
     transform: none;
+    background: transparent;
 }
 
 .dots-row { display: flex; gap: 4px; height: 6px; }
@@ -423,12 +464,12 @@ input, select {
     font-family: inherit;
     font-size: 0.92rem;
     outline: none;
-    transition: border-color 0.2s, box-shadow 0.2s;
+    transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
 }
 
 input:focus, select:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 input[type="color"] {
@@ -438,6 +479,7 @@ input[type="color"] {
     cursor: pointer;
 }
 
+/* Пухнаста градієнтна кнопка з внутрішнім сяйвом */
 .btn-primary {
     background: linear-gradient(135deg, var(--accent), var(--accent-2));
     color: #ffffff;
@@ -448,14 +490,18 @@ input[type="color"] {
     font-weight: 600;
     font-size: 0.94rem;
     cursor: pointer;
-    box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 28%, transparent);
+    box-shadow:
+        0 8px 22px color-mix(in srgb, var(--accent) 32%, transparent),
+        inset 0 2px 4px rgba(255, 255, 255, 0.45);
     transition: transform 0.18s ease, box-shadow 0.2s ease, filter 0.2s ease;
 }
 
 .btn-primary:hover {
     filter: brightness(1.06);
     transform: translateY(-1px);
-    box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 36%, transparent);
+    box-shadow:
+        0 12px 28px color-mix(in srgb, var(--accent) 42%, transparent),
+        inset 0 2px 5px rgba(255, 255, 255, 0.55);
 }
 
 .items-list {
@@ -469,7 +515,7 @@ input[type="color"] {
 
 .list-item {
     background: var(--bg-input);
-    border: 1px solid transparent;
+    border: 1px solid var(--border-color);
     padding: 13px 16px;
     border-radius: var(--radius-md);
     display: flex;
@@ -481,7 +527,7 @@ input[type="color"] {
 }
 
 .list-item:hover {
-    border-color: var(--border-color);
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
     background: var(--bg-surface-hover);
 }
 
@@ -497,7 +543,7 @@ input[type="color"] {
     color: var(--text-muted);
     cursor: pointer;
     padding: 5px 8px;
-    border-radius: 8px;
+    border-radius: 10px;
     font-size: 0.95rem;
     transition: all 0.18s ease;
 }
@@ -512,6 +558,7 @@ input[type="color"] {
     width: 100%;
     height: 12px;
     background: var(--bg-input);
+    border: 1px solid var(--border-color);
     border-radius: 999px;
     overflow: hidden;
 }
@@ -521,16 +568,20 @@ input[type="color"] {
     width: 0%;
     border-radius: 999px;
     background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--success));
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45);
     transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .horizon-bar {
     display: inline-flex;
+    flex-wrap: wrap;
     background: var(--bg-surface);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
     padding: 6px;
     border-radius: 999px;
     border: 1px solid var(--border-color);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-card), inset 0 1px 1px var(--glass-highlight);
     gap: 6px;
     margin-bottom: 18px;
 }
@@ -539,11 +590,11 @@ input[type="color"] {
     background: transparent;
     color: var(--text-muted);
     border: none;
-    padding: 8px 20px;
+    padding: 8px 18px;
     border-radius: 999px;
     font-family: inherit;
     font-weight: 600;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     cursor: pointer;
     transition: all 0.2s ease;
 }
@@ -555,13 +606,15 @@ input[type="color"] {
 .horizon-btn.active {
     background: linear-gradient(135deg, var(--accent), var(--accent-2));
     color: #ffffff;
-    box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 30%, transparent);
+    box-shadow:
+        0 4px 14px color-mix(in srgb, var(--accent) 34%, transparent),
+        inset 0 1px 2px rgba(255, 255, 255, 0.45);
 }
 
 .checkbox-custom {
     width: 18px;
     height: 18px;
-    accent-color: var(--success);
+    accent-color: var(--accent);
     cursor: pointer;
 }
 
@@ -574,15 +627,16 @@ input[type="color"] {
 }
 
 .btn-mini {
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
     color: var(--accent);
     border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-    padding: 6px 12px;
+    padding: 6px 13px;
     border-radius: 999px;
     font-family: inherit;
     font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
+    box-shadow: inset 0 1px 1px var(--glass-highlight);
     transition: all 0.18s ease;
 }
 
@@ -592,21 +646,23 @@ input[type="color"] {
     border-color: transparent;
 }
 
-/* --- МОДАЛЬНЕ ВІКНО РЕДАГУВАННЯ ТА ЗВІРКИ --- */
+/* --- МОДАЛЬНІ ВІКНА --- */
 .modal {
     margin: auto;
     background: var(--bg-surface);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
     color: var(--text-main);
     border: 1px solid var(--border-color);
-    border-radius: 24px;
+    border-radius: 26px;
     padding: 26px;
     width: min(440px, 92vw);
-    box-shadow: 0 28px 60px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 28px 60px rgba(0, 0, 0, 0.45), inset 0 1px 2px var(--glass-highlight);
 }
 
 .modal::backdrop {
-    background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(5px);
+    background: rgba(10, 6, 16, 0.52);
+    backdrop-filter: blur(6px);
 }
 
 .modal[open] {
