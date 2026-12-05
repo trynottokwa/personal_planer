@@ -8,6 +8,28 @@ const todayStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${
 let selectedDate = todayStr;
 let activeHorizon = 'today';
 let planSearchQuery = '';
+const yesterdayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+const yesterdayStr = `${yesterdayDate.getFullYear()}-${String(yesterdayDate.getMonth() + 1).padStart(2, '0')}-${String(yesterdayDate.getDate()).padStart(2, '0')}`;
+
+let txSearchQuery = '';
+let txFilterPeriod = 'all';
+let txFilterType = 'all';
+let txFilterCategory = 'all';
+
+const MONTHS_GENITIVE = [
+    'січня', 'лютого', 'березня', 'квітня', 'травня', 'червня',
+    'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'
+];
+const WEEKDAYS_SHORT = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+
+function formatHistoryDayLabel(dateStr) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    const baseLabel = `${d} ${MONTHS_GENITIVE[m - 1]} ${y}`;
+    if (dateStr === todayStr) return `${baseLabel} • Сьогодні`;
+    if (dateStr === yesterdayStr) return `${baseLabel} • Вчора`;
+    return `${baseLabel} • ${WEEKDAYS_SHORT[dt.getDay()]}`;
+}
 
 document.getElementById('inc-date').value = todayStr;
 document.getElementById('exp-date').value = todayStr;
@@ -213,6 +235,26 @@ document.getElementById('plan-search').addEventListener('input', (e) => {
     refreshUI();
 });
 
+document.getElementById('tx-search').addEventListener('input', (e) => {
+    txSearchQuery = e.target.value.trim().toLowerCase();
+    refreshUI();
+});
+
+document.getElementById('tx-filter-period').addEventListener('change', (e) => {
+    txFilterPeriod = e.target.value;
+    refreshUI();
+});
+
+document.getElementById('tx-filter-type').addEventListener('change', (e) => {
+    txFilterType = e.target.value;
+    refreshUI();
+});
+
+document.getElementById('tx-filter-category').addEventListener('change', (e) => {
+    txFilterCategory = e.target.value;
+    refreshUI();
+});
+
 document.getElementById('shopping-form').addEventListener('submit', (e) => {
     e.preventDefault();
     state.shopping.unshift({
@@ -351,48 +393,105 @@ function renderAllLists(yearMonth) {
         </div>
     `).join('');
 
-    const txList = document.getElementById('transactions-list');
-    txList.innerHTML = state.transactions.length ? state.transactions.map(tx => {
-        const cat = state.categories.find(c => c.id === tx.categoryId);
-        const isBetweenWallets = tx.type === 'card_to_cash' || tx.type === 'cash_to_card';
-        const walletLabel = isBetweenWallets
-            ? 'Переказ між рахунками'
-            : (tx.type === 'transfer_from_savings'
-                ? `На: ${tx.wallet === 'card' ? 'Картку' : 'Готівку'}`
-                : (tx.wallet === 'card' ? 'Картка' : 'Готівка'));
-
-        let amountHtml = '';
-        if (tx.type === 'income') {
-            const net = roundMoney(tx.amount - (tx.extraCosts || 0));
-            amountHtml = `<span class="text-success">+${net} ₴</span> <small class="muted">(${tx.amount} - ${tx.extraCosts})</small>`;
-        } else if (tx.type === 'transfer_to_savings') {
-            amountHtml = `<span class="text-accent">У скарбничку: ${tx.amount} ₴</span>`;
-        } else if (tx.type === 'transfer_from_savings') {
-            amountHtml = `<span class="text-accent">Зі скарбнички: ${tx.amount} ₴</span>`;
-        } else if (tx.type === 'card_to_cash') {
-            amountHtml = `<span class="text-accent">Картка → Готівка: ${tx.amount} ₴</span>`;
-        } else if (tx.type === 'cash_to_card') {
-            amountHtml = `<span class="text-accent">Готівка → Картка: ${tx.amount} ₴</span>`;
-        } else {
-            amountHtml = `<span class="text-danger">-${tx.amount} ₴</span>`;
+    const txCatFilterEl = document.getElementById('tx-filter-category');
+    if (txCatFilterEl) {
+        const prevCatFilter = txCatFilterEl.value;
+        txCatFilterEl.innerHTML = `<option value="all">Усі категорії</option>${optionsHtml}`;
+        if (prevCatFilter === 'all' || state.categories.some(c => c.id === prevCatFilter)) {
+            txCatFilterEl.value = prevCatFilter;
         }
-        return `
-            <div class="list-item">
-                <div class="list-item__left">
-                    <span class="dot" style="background:${cat ? cat.color : '#888'}; width:10px; height:10px;"></span>
-                    <div>
-                        <strong>${tx.title}</strong>
-                        <div class="muted" style="font-size:0.8rem;">${tx.date} • ${walletLabel}</div>
+    }
+
+    const filteredTx = state.transactions
+        .filter(tx => {
+            if (txFilterPeriod === 'month' && !tx.date.startsWith(yearMonth)) return false;
+            if (txSearchQuery && !tx.title.toLowerCase().includes(txSearchQuery)) return false;
+            if (txFilterCategory !== 'all' && tx.categoryId !== txFilterCategory) return false;
+            if (txFilterType === 'expense' && tx.type !== 'expense') return false;
+            if (txFilterType === 'income' && tx.type !== 'income') return false;
+            if (txFilterType === 'transfers' && (tx.type === 'expense' || tx.type === 'income')) return false;
+            return true;
+        })
+        .sort((a, b) => {
+            const dateCmp = b.date.localeCompare(a.date);
+            return dateCmp !== 0 ? dateCmp : b.id - a.id;
+        });
+
+    const txCountBadge = document.getElementById('tx-count-badge');
+    if (txCountBadge) txCountBadge.textContent = filteredTx.length;
+
+    const txGroups = new Map();
+    filteredTx.forEach(tx => {
+        if (!txGroups.has(tx.date)) txGroups.set(tx.date, []);
+        txGroups.get(tx.date).push(tx);
+    });
+
+    const txList = document.getElementById('transactions-list');
+    txList.innerHTML = txGroups.size ? Array.from(txGroups.entries()).map(([dateStr, items]) => {
+        const daySpent = roundMoney(
+            items.filter(t => t.type === 'expense').reduce((sum, t) => sum + roundMoney(t.amount), 0)
+        );
+        const dayEarned = roundMoney(
+            items.filter(t => t.type === 'income').reduce((sum, t) => sum + roundMoney(t.amount - (t.extraCosts || 0)), 0)
+        );
+
+        let dayTotalsHtml = '';
+        if (dayEarned > 0) dayTotalsHtml += `<span class="text-success">+${dayEarned} ₴</span>`;
+        if (daySpent > 0) dayTotalsHtml += `<span class="text-danger">-${daySpent} ₴</span>`;
+
+        const itemsHtml = items.map(tx => {
+            const cat = state.categories.find(c => c.id === tx.categoryId);
+            const isBetweenWallets = tx.type === 'card_to_cash' || tx.type === 'cash_to_card';
+            const walletLabel = isBetweenWallets
+                ? 'Переказ між рахунками'
+                : (tx.type === 'transfer_from_savings'
+                    ? `На: ${tx.wallet === 'card' ? 'Картку' : 'Готівку'}`
+                    : (tx.wallet === 'card' ? 'Картка' : 'Готівка'));
+
+            let amountHtml = '';
+            if (tx.type === 'income') {
+                const net = roundMoney(tx.amount - (tx.extraCosts || 0));
+                amountHtml = `<span class="text-success">+${net} ₴</span>`;
+            } else if (tx.type === 'transfer_to_savings') {
+                amountHtml = `<span class="text-accent">У скарбничку: ${tx.amount} ₴</span>`;
+            } else if (tx.type === 'transfer_from_savings') {
+                amountHtml = `<span class="text-accent">Зі скарбнички: ${tx.amount} ₴</span>`;
+            } else if (tx.type === 'card_to_cash') {
+                amountHtml = `<span class="text-accent">Картка → Готівка: ${tx.amount} ₴</span>`;
+            } else if (tx.type === 'cash_to_card') {
+                amountHtml = `<span class="text-accent">Готівка → Картка: ${tx.amount} ₴</span>`;
+            } else {
+                amountHtml = `<span class="text-danger">-${tx.amount} ₴</span>`;
+            }
+
+            return `
+                <div class="list-item">
+                    <div class="list-item__left">
+                        <span class="dot" style="background:${cat ? cat.color : '#888'}; width:10px; height:10px;"></span>
+                        <div>
+                            <strong>${tx.title}</strong>
+                            <div class="muted" style="font-size:0.8rem;">${cat ? cat.name : 'Без категорії'} • ${walletLabel}</div>
+                        </div>
+                    </div>
+                    <div class="list-item__actions">
+                        <div class="tx-amount">${amountHtml}</div>
+                        <button class="delete-btn" onclick="openEditModal('transactions', ${tx.id})">✎</button>
+                        <button class="delete-btn" onclick="deleteTransaction(${tx.id})">✕</button>
                     </div>
                 </div>
-                <div class="list-item__left">
-                    <div>${amountHtml}</div>
-                    <button class="delete-btn" onclick="openEditModal('transactions', ${tx.id})">✎</button>
-                    <button class="delete-btn" onclick="deleteTransaction(${tx.id})">✕</button>
+            `;
+        }).join('');
+
+        return `
+            <div class="tx-day-group">
+                <div class="tx-day-header">
+                    <span class="tx-day-title">${formatHistoryDayLabel(dateStr)}</span>
+                    <div class="tx-day-totals">${dayTotalsHtml}</div>
                 </div>
+                ${itemsHtml}
             </div>
         `;
-    }).join('') : `<p class="muted">Операцій поки немає.</p>`;
+    }).join('') : `<p class="muted">За вибраними фільтрами операцій не знайдено.</p>`;
 
     const totalBills = roundMoney(state.bills.reduce((sum, b) => sum + b.amount, 0));
     const paidBills = roundMoney(

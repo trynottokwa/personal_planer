@@ -170,8 +170,29 @@
             </div>
 
             <article class="panel" style="margin-top: 20px;">
-                <h2>Історія операцій</h2>
-                <div id="transactions-list" class="items-list"></div>
+                <div class="panel__header">
+                    <h2>Історія операцій</h2>
+                    <span id="tx-count-badge" class="badge">0</span>
+                </div>
+                <div class="form-row">
+                    <input type="search" id="tx-search" placeholder="Пошук за назвою...">
+                    <select id="tx-filter-period">
+                        <option value="all">За весь час</option>
+                        <option value="month">За обраний місяць</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <select id="tx-filter-type">
+                        <option value="all">Усі операції</option>
+                        <option value="expense">Лише витрати</option>
+                        <option value="income">Лише доходи</option>
+                        <option value="transfers">Перекази та скарбничка</option>
+                    </select>
+                    <select id="tx-filter-category">
+                        <option value="all">Усі категорії</option>
+                    </select>
+                </div>
+                <div id="transactions-list" class="items-list items-list--tall"></div>
             </article>
         </section>
 
