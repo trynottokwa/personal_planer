@@ -193,7 +193,7 @@ export function logoutUser() {
     return signOut(auth);
 }
 
-export async function saveState({ forceReset = false } = {}) {
+export async function saveState({ forceReset = false, allowEmpty = false } = {}) {
     if (!currentUser || !isCloudSynced) {
         console.warn('Запис заблоковано: очікується завершення синхронізації з хмарою.');
         return { ok: false, reason: 'not_synced' };
@@ -201,15 +201,16 @@ export async function saveState({ forceReset = false } = {}) {
 
     const currentCount = countRecords(state);
 
-    // Запобіжник: блокуємо випадковий перезапис порожнім станом поверх існуючих даних
-    if (!forceReset && maxKnownRecords > 0 && currentCount === 0) {
+    // Запобіжник: блокуємо раптове обнулення без явного видалення або масове стирання за один виклик
+    const isSuspiciousWipe = maxKnownRecords > 0 && currentCount === 0 && (!allowEmpty || maxKnownRecords > 1);
+    if (!forceReset && isSuspiciousWipe) {
         console.error('Запобіжник даних: заблоковано спробу зберегти порожній стан поверх існуючих записів.');
         emitStatus('error', 'Запис заблоковано');
         return { ok: false, reason: 'empty_guard' };
     }
 
     state.lastModified = Date.now();
-    maxKnownRecords = forceReset ? currentCount : Math.max(maxKnownRecords, currentCount);
+    maxKnownRecords = (forceReset || allowEmpty) ? currentCount : Math.max(maxKnownRecords, currentCount);
 
     saveLocalBackupSnapshot(state);
     emitStatus(navigator.onLine ? 'saving' : 'offline', navigator.onLine ? 'Збереження...' : 'Офлайн (у черзі)');
@@ -270,7 +271,7 @@ export function initCloudSync(onAuthChange, onDataChange, onStatusChange) {
 
                     if (isFirstSync || (!hasPendingWrites && isExternalUpdate)) {
                         Object.assign(state, incoming);
-                        maxKnownRecords = Math.max(maxKnownRecords, countRecords(state));
+                        maxKnownRecords = countRecords(state);
                         isCloudSynced = true;
                         saveLocalBackupSnapshot(state);
                         onDataChange();

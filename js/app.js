@@ -377,7 +377,7 @@ function deleteWithUndo(collection, id, label) {
     if (index === -1) return;
 
     const [removed] = list.splice(index, 1);
-    saveState();
+    saveState({ allowEmpty: true });
     refreshUI();
 
     showToast(`${label} видалено`, () => {
