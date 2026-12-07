@@ -6,8 +6,8 @@
     <title>Мій Простір — Планер та Фінанси</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/variables.css">
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/variables.css?v=2">
+    <link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
 
@@ -41,6 +41,10 @@
                 <span class="muted" id="current-date-subtitle">2026-12</span>
             </div>
         </div>
+        <div id="sync-status" class="sync-pill sync-pill--loading" title="Стан збереження даних у хмарі">
+            <span class="sync-dot"></span>
+            <span id="sync-status-text">Завантаження...</span>
+        </div>
     </header>
 
     <!-- ПАНЕЛЬ БАЛАНСУ -->
@@ -64,7 +68,7 @@
     </section>
 
     <!-- ОСНОВНИЙ КОНТЕЙНЕР РОЗДІЛІВ -->
-    <main class="container">
+    <main id="app-main" class="container is-syncing">
 
         <!-- 1. ОГЛЯД І КАЛЕНДАР -->
         <section id="tab-overview" class="tab-content active">
@@ -76,7 +80,7 @@
                 <form id="quick-expense-form" class="stack-form">
                     <div class="form-row">
                         <input type="text" id="quick-exp-title" placeholder="Назва (напр. EVA: щітка, кава)" required>
-                        <input type="number" step="0.01" min="0" id="quick-exp-amount" placeholder="Сума (₴)" required>
+                        <input type="number" step="0.01" min="0" inputmode="decimal" id="quick-exp-amount" placeholder="Сума (₴)" required>
                     </div>
                     <div class="form-row">
                         <select id="quick-exp-category"></select>
@@ -131,8 +135,8 @@
                         </div>
                         <input type="text" id="inc-title" placeholder="Назва (напр. Зміна, Підробіток)" value="Робоча зміна" required>
                         <div class="form-row">
-                            <input type="number" step="0.01" min="0" id="inc-amount" placeholder="Отримано всього (₴)" required>
-                            <input type="number" step="0.01" min="0" id="inc-extra" placeholder="Супутні витрати (їжа, таксі) ₴">
+                            <input type="number" step="0.01" min="0" inputmode="decimal" id="inc-amount" placeholder="Отримано всього (₴)" required>
+                            <input type="number" step="0.01" min="0" inputmode="decimal" id="inc-extra" placeholder="Супутні витрати (їжа, таксі) ₴">
                         </div>
                         <select id="inc-wallet">
                             <option value="cash">Зарахувати в: Готівка</option>
@@ -157,7 +161,7 @@
                         </div>
                         <input type="text" id="exp-title" placeholder="На що витратила / коментар до переказу" required>
                         <div class="form-row">
-                            <input type="number" step="0.01" min="0" id="exp-amount" placeholder="Сума (₴)" required>
+                            <input type="number" step="0.01" min="0" inputmode="decimal" id="exp-amount" placeholder="Сума (₴)" required>
                             <select id="exp-category"></select>
                         </div>
                         <select id="exp-wallet">
@@ -204,8 +208,8 @@
                     <form id="bill-form" class="stack-form">
                         <input type="text" id="bill-title" placeholder="Назва (Квартира, Wi-Fi, YouTube, Манікюр, Розстрочка...)" required>
                         <div class="form-row">
-                            <input type="number" step="0.01" min="0" id="bill-amount" placeholder="Сума (₴)" required>
-                            <input type="number" min="1" max="31" id="bill-day" placeholder="Число оплати (1-31)" required>
+                            <input type="number" step="0.01" min="0" inputmode="decimal" id="bill-amount" placeholder="Сума (₴)" required>
+                            <input type="number" min="1" max="31" inputmode="numeric" id="bill-day" placeholder="Число оплати (1-31)" required>
                         </div>
                         <div class="form-row">
                             <select id="bill-category"></select>
@@ -260,7 +264,7 @@
                     <form id="shopping-form" class="stack-form">
                         <input type="text" id="shop-title" placeholder="Що потрібно купити" required>
                         <div class="form-row">
-                            <input type="number" step="0.01" min="0" id="shop-price" placeholder="Орієнтовна ціна (₴)">
+                            <input type="number" step="0.01" min="0" inputmode="decimal" id="shop-price" placeholder="Орієнтовна ціна (₴)">
                             <select id="shop-category"></select>
                         </div>
                         <button type="submit" class="btn-primary">+ Додати в покупки</button>
@@ -270,7 +274,7 @@
             </div>
         </section>
 
-        <!-- 5. НАЛАШТУВАННЯ КАТЕГОРІЙ ТА БАЛАНСІВ -->
+        <!-- 5. НАЛАШТУВАННЯ КАТЕГОРІЙ, БАЛАНСІВ ТА БЕКАПІВ -->
         <section id="tab-settings" class="tab-content">
             <div class="bento-grid">
                 <article class="panel">
@@ -296,6 +300,23 @@
                     <div id="wallets-reconcile-list" class="items-list"></div>
                 </article>
             </div>
+
+            <article class="panel" style="margin-top: 20px;">
+                <div class="panel__header">
+                    <h2>Резервні копії та захист даних</h2>
+                    <span class="badge">Автозбереження</span>
+                </div>
+                <p class="muted">Зберігай локальний JSON-файл для страховки або відкоти стан до однієї з 5 останніх автоматичних точок відновлення цього пристрою.</p>
+                <div class="form-row">
+                    <button type="button" id="export-backup-btn" class="btn-primary">Завантажити бекап (JSON)</button>
+                    <button type="button" id="import-backup-btn" class="btn-outline">Відновити з файлу</button>
+                    <input type="file" id="import-file-input" accept="application/json,.json" hidden>
+                </div>
+                <div style="margin-top: 6px;">
+                    <span class="muted" style="font-size: 0.82rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;">Останні точки відновлення на цьому пристрої</span>
+                </div>
+                <div id="local-backups-list" class="items-list"></div>
+            </article>
         </section>
 
     </main>
@@ -307,7 +328,7 @@
                 <h2 id="edit-modal-title">Редагувати запис</h2>
                 <button type="button" id="close-modal-btn" class="delete-btn">✕</button>
             </div>
-            
+
             <input type="hidden" id="edit-collection">
             <input type="hidden" id="edit-id">
 
@@ -317,10 +338,10 @@
 
             <div class="form-row" id="edit-money-row">
                 <label class="muted">Сума (₴):
-                    <input type="number" step="0.01" min="0" id="edit-amount">
+                    <input type="number" step="0.01" min="0" inputmode="decimal" id="edit-amount">
                 </label>
                 <label class="muted" id="edit-extra-wrap">Додаткові витрати (₴):
-                    <input type="number" step="0.01" min="0" id="edit-extra">
+                    <input type="number" step="0.01" min="0" inputmode="decimal" id="edit-extra">
                 </label>
             </div>
 
@@ -349,7 +370,7 @@
             <p class="muted" id="reconcile-current-info">Зараз у трекері: 0 ₴</p>
 
             <label class="muted">Реальна сума на рахунку зараз (₴):
-                <input type="number" step="0.01" id="reconcile-actual" required>
+                <input type="number" step="0.01" inputmode="decimal" id="reconcile-actual" required>
             </label>
 
             <p class="muted" id="reconcile-diff-preview" style="font-size: 0.85rem;"></p>
@@ -357,6 +378,12 @@
             <button type="submit" class="btn-primary">Застосувати залишок</button>
         </form>
     </dialog>
+
+    <!-- ПЛАШКА ПОВІДОМЛЕНЬ ТА UNDO -->
+    <div id="toast" class="toast" role="status" aria-live="polite">
+        <span id="toast-message"></span>
+        <button id="toast-undo-btn" type="button" class="toast__btn">Скасувати</button>
+    </div>
 
     <!-- ЕКРАН АВТОРИЗАЦІЇ -->
     <div id="auth-screen" class="auth-overlay">
@@ -372,6 +399,6 @@
         </article>
     </div>
 
-    <script type="module" src="js/app.js"></script>
+    <script type="module" src="js/app.js?v=2"></script>
 </body>
 </html>

@@ -747,6 +747,111 @@ input[type="color"] {
     gap: 6px;
     flex-shrink: 0;
 }
+/* --- ІНДИКАТОР СИНХРОНІЗАЦІЇ ТА БЛОКУВАННЯ ПІД ЧАС ЗАВАНТАЖЕННЯ --- */
+.sync-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: var(--bg-surface);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border-color);
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+    box-shadow: var(--shadow-card), inset 0 1px 1px var(--glass-highlight);
+}
+
+.sync-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.sync-pill--synced .sync-dot {
+    background: var(--success);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--success) 60%, transparent);
+}
+
+.sync-pill--saving .sync-dot,
+.sync-pill--loading .sync-dot {
+    background: var(--accent);
+    animation: syncPulse 1.1s infinite ease-in-out;
+}
+
+.sync-pill--offline .sync-dot {
+    background: var(--warning);
+}
+
+.sync-pill--error .sync-dot {
+    background: var(--danger);
+}
+
+@keyframes syncPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+}
+
+.container.is-syncing {
+    opacity: 0.65;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+}
+
+/* --- ПЛАШКА ПОВІДОМЛЕНЬ ТА UNDO --- */
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translate(-50%, 120px);
+    opacity: 0;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 18px;
+    border-radius: 999px;
+    background: var(--bg-sidebar);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+    font-size: 0.88rem;
+    font-weight: 500;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42), inset 0 1px 1px var(--glass-highlight);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+    z-index: 150;
+}
+
+.toast.show {
+    transform: translate(-50%, 0);
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.toast__btn {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+    color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.toast__btn:hover {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #ffffff;
+    border-color: transparent;
+}
 
 @media (max-width: 600px) {
     body { padding: 14px; }

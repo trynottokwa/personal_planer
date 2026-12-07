@@ -1,4 +1,17 @@
-import { state, saveState, calculateBalances, roundMoney, initCloudSync, loginUser, logoutUser } from './state.js';
+import {
+    state,
+    saveState,
+    calculateBalances,
+    roundMoney,
+    initCloudSync,
+    loginUser,
+    logoutUser,
+    isAppSynced,
+    getLocalBackups,
+    restoreLocalBackup,
+    exportStateJSON,
+    importStateJSON
+} from './state.js';
 import { renderCalendar, renderLegend } from './calendar.js';
 
 const now = new Date();
@@ -8,6 +21,7 @@ const todayStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${
 let selectedDate = todayStr;
 let activeHorizon = 'today';
 let planSearchQuery = '';
+
 const yesterdayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
 const yesterdayStr = `${yesterdayDate.getFullYear()}-${String(yesterdayDate.getMonth() + 1).padStart(2, '0')}-${String(yesterdayDate.getDate()).padStart(2, '0')}`;
 
@@ -22,6 +36,26 @@ const MONTHS_GENITIVE = [
 ];
 const WEEKDAYS_SHORT = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 
+function getCurrentYearMonth() {
+    return `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
+}
+
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function debounce(fn, delay = 180) {
+    let timer;
+    return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), delay);
+    };
+}
+
 function formatHistoryDayLabel(dateStr) {
     const [y, m, d] = dateStr.split('-').map(Number);
     const dt = new Date(y, m - 1, d);
@@ -31,9 +65,67 @@ function formatHistoryDayLabel(dateStr) {
     return `${baseLabel} • ${WEEKDAYS_SHORT[dt.getDay()]}`;
 }
 
+function formatBackupTime(ts) {
+    const dt = new Date(ts);
+    const dd = String(dt.getDate()).padStart(2, '0');
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const hh = String(dt.getHours()).padStart(2, '0');
+    const min = String(dt.getMinutes()).padStart(2, '0');
+    return `${dd}.${mm}.${dt.getFullYear()} о ${hh}:${min}`;
+}
+
 document.getElementById('inc-date').value = todayStr;
 document.getElementById('exp-date').value = todayStr;
 document.getElementById('plan-date').value = todayStr;
+
+// --- ПЛАШКА ПОВІДОМЛЕНЬ ТА UNDO ---
+const toastEl = document.getElementById('toast');
+const toastMsgEl = document.getElementById('toast-message');
+const toastUndoBtn = document.getElementById('toast-undo-btn');
+let toastTimer = null;
+let undoAction = null;
+
+function showToast(message, onUndo = null) {
+    clearTimeout(toastTimer);
+    toastMsgEl.textContent = message;
+    undoAction = onUndo;
+    toastUndoBtn.style.display = onUndo ? 'inline-block' : 'none';
+    toastEl.classList.add('show');
+
+    toastTimer = setTimeout(() => {
+        toastEl.classList.remove('show');
+        undoAction = null;
+    }, onUndo ? 5500 : 3000);
+}
+
+toastUndoBtn.addEventListener('click', () => {
+    if (undoAction) {
+        const fn = undoAction;
+        undoAction = null;
+        clearTimeout(toastTimer);
+        toastEl.classList.remove('show');
+        fn();
+    }
+});
+
+// --- ІНДИКАТОР СИНХРОНІЗАЦІЇ ---
+const syncPill = document.getElementById('sync-status');
+const syncStatusText = document.getElementById('sync-status-text');
+const appMain = document.getElementById('app-main');
+
+function updateSyncIndicator(status, label) {
+    syncPill.className = `sync-pill sync-pill--${status}`;
+    syncStatusText.textContent = label;
+    appMain.classList.toggle('is-syncing', !isAppSynced());
+}
+
+function guardSynced() {
+    if (!isAppSynced()) {
+        showToast('Зачекай завершення завантаження даних із хмари');
+        return false;
+    }
+    return true;
+}
 
 // --- 1. ТЕМИ ОФОРМЛЕННЯ ---
 window.setTheme = (themeName) => {
@@ -113,6 +205,7 @@ document.getElementById('today-day-btn').addEventListener('click', () => setSele
 // --- 4. ОБРОБНИКИ ФОРМ ---
 document.getElementById('quick-expense-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!guardSynced()) return;
     state.transactions.unshift({
         id: Date.now(),
         date: selectedDate,
@@ -129,6 +222,7 @@ document.getElementById('quick-expense-form').addEventListener('submit', (e) => 
 
 document.getElementById('category-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!guardSynced()) return;
     const name = document.getElementById('cat-name').value.trim();
     const color = document.getElementById('cat-color').value;
     if (!name) return;
@@ -140,6 +234,7 @@ document.getElementById('category-form').addEventListener('submit', (e) => {
 
 document.getElementById('income-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!guardSynced()) return;
     state.transactions.unshift({
         id: Date.now(),
         date: document.getElementById('inc-date').value,
@@ -173,6 +268,7 @@ expTypeSelect.addEventListener('change', () => {
 
 document.getElementById('expense-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!guardSynced()) return;
     state.transactions.unshift({
         id: Date.now(),
         date: document.getElementById('exp-date').value,
@@ -191,6 +287,7 @@ document.getElementById('expense-form').addEventListener('submit', (e) => {
 
 document.getElementById('bill-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!guardSynced()) return;
     state.bills.push({
         id: Date.now(),
         title: document.getElementById('bill-title').value.trim(),
@@ -210,12 +307,13 @@ document.querySelectorAll('.horizon-btn').forEach(btn => {
         document.querySelectorAll('.horizon-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         activeHorizon = btn.dataset.horizon;
-        refreshUI();
+        renderPlans(getCurrentYearMonth());
     });
 });
 
 document.getElementById('plan-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!guardSynced()) return;
     state.plans.unshift({
         id: Date.now(),
         horizon: activeHorizon,
@@ -230,33 +328,34 @@ document.getElementById('plan-form').addEventListener('submit', (e) => {
     refreshUI();
 });
 
-document.getElementById('plan-search').addEventListener('input', (e) => {
+document.getElementById('plan-search').addEventListener('input', debounce((e) => {
     planSearchQuery = e.target.value.trim().toLowerCase();
-    refreshUI();
-});
+    renderPlans(getCurrentYearMonth());
+}, 180));
 
-document.getElementById('tx-search').addEventListener('input', (e) => {
+document.getElementById('tx-search').addEventListener('input', debounce((e) => {
     txSearchQuery = e.target.value.trim().toLowerCase();
-    refreshUI();
-});
+    renderTransactions(getCurrentYearMonth());
+}, 180));
 
 document.getElementById('tx-filter-period').addEventListener('change', (e) => {
     txFilterPeriod = e.target.value;
-    refreshUI();
+    renderTransactions(getCurrentYearMonth());
 });
 
 document.getElementById('tx-filter-type').addEventListener('change', (e) => {
     txFilterType = e.target.value;
-    refreshUI();
+    renderTransactions(getCurrentYearMonth());
 });
 
 document.getElementById('tx-filter-category').addEventListener('change', (e) => {
     txFilterCategory = e.target.value;
-    refreshUI();
+    renderTransactions(getCurrentYearMonth());
 });
 
 document.getElementById('shopping-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!guardSynced()) return;
     state.shopping.unshift({
         id: Date.now(),
         horizon: activeHorizon,
@@ -270,23 +369,32 @@ document.getElementById('shopping-form').addEventListener('submit', (e) => {
     refreshUI();
 });
 
-// --- 5. ДІЇ З ЕЛЕМЕНТАМИ ---
-window.deleteCategory = (id) => {
-    state.categories = state.categories.filter(c => c.id !== id);
-    saveState(); refreshUI();
-};
+// --- 5. ДІЇ З ЕЛЕМЕНТАМИ (З ПІДТРИМКОЮ UNDO) ---
+function deleteWithUndo(collection, id, label) {
+    if (!guardSynced()) return;
+    const list = state[collection];
+    const index = list.findIndex(item => item.id === id);
+    if (index === -1) return;
 
-window.deleteTransaction = (id) => {
-    state.transactions = state.transactions.filter(t => t.id !== id);
-    saveState(); refreshUI();
-};
+    const [removed] = list.splice(index, 1);
+    saveState();
+    refreshUI();
 
-window.deleteBill = (id) => {
-    state.bills = state.bills.filter(b => b.id !== id);
-    saveState(); refreshUI();
-};
+    showToast(`${label} видалено`, () => {
+        state[collection].splice(Math.min(index, state[collection].length), 0, removed);
+        saveState();
+        refreshUI();
+    });
+}
+
+window.deleteCategory = (id) => deleteWithUndo('categories', id, 'Категорію');
+window.deleteTransaction = (id) => deleteWithUndo('transactions', id, 'Операцію');
+window.deleteBill = (id) => deleteWithUndo('bills', id, 'Платіж');
+window.deletePlan = (id) => deleteWithUndo('plans', id, 'Задачу');
+window.deleteShop = (id) => deleteWithUndo('shopping', id, 'Покупку');
 
 window.toggleBillPaid = (id, yearMonth) => {
+    if (!guardSynced()) return;
     const bill = state.bills.find(b => b.id === id);
     if (!bill) return;
     if (!bill.paidMonths) bill.paidMonths = [];
@@ -295,32 +403,28 @@ window.toggleBillPaid = (id, yearMonth) => {
     } else {
         bill.paidMonths.push(yearMonth);
     }
-    saveState(); refreshUI();
+    saveState();
+    refreshUI();
 };
 
 window.togglePlan = (id) => {
+    if (!guardSynced()) return;
     const p = state.plans.find(item => item.id === id);
     if (p) p.done = !p.done;
-    saveState(); refreshUI();
-};
-
-window.deletePlan = (id) => {
-    state.plans = state.plans.filter(item => item.id !== id);
-    saveState(); refreshUI();
+    saveState();
+    refreshUI();
 };
 
 window.toggleShop = (id) => {
+    if (!guardSynced()) return;
     const s = state.shopping.find(item => item.id === id);
     if (s) s.bought = !s.bought;
-    saveState(); refreshUI();
-};
-
-window.deleteShop = (id) => {
-    state.shopping = state.shopping.filter(item => item.id !== id);
-    saveState(); refreshUI();
+    saveState();
+    refreshUI();
 };
 
 window.buyAndCharge = (id) => {
+    if (!guardSynced()) return;
     const item = state.shopping.find(s => s.id === id);
     if (!item) return;
     item.bought = true;
@@ -339,10 +443,10 @@ window.buyAndCharge = (id) => {
     refreshUI();
 };
 
-// --- 6. РЕНДЕР УСІХ СПИСКІВ ---
-function renderAllLists(yearMonth) {
+// --- 6. ТОЧКОВИЙ РЕНДЕР РОЗДІЛІВ ---
+function renderCategoriesAndSelects() {
     const optionsHtml = state.categories
-        .map(c => `<option value="${c.id}">${c.name}</option>`)
+        .map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
         .join('');
 
     const defaultCategoryBySelect = {
@@ -366,16 +470,27 @@ function renderAllLists(yearMonth) {
         }
     });
 
+    const txCatFilterEl = document.getElementById('tx-filter-category');
+    if (txCatFilterEl) {
+        const prevCatFilter = txCatFilterEl.value;
+        txCatFilterEl.innerHTML = `<option value="all">Усі категорії</option>${optionsHtml}`;
+        if (prevCatFilter === 'all' || state.categories.some(c => c.id === prevCatFilter)) {
+            txCatFilterEl.value = prevCatFilter;
+        }
+    }
+
     document.getElementById('categories-list').innerHTML = state.categories.map(c => `
         <div class="list-item">
             <div class="list-item__left">
-                <span class="dot" style="background:${c.color}; width:12px; height:12px;"></span>
-                <strong>${c.name}</strong>
+                <span class="dot" style="background:${escapeHtml(c.color)}; width:12px; height:12px;"></span>
+                <strong>${escapeHtml(c.name)}</strong>
             </div>
-            <button class="delete-btn" onclick="deleteCategory('${c.id}')">✕</button>
+            <button class="delete-btn" onclick="deleteCategory('${escapeHtml(c.id)}')">✕</button>
         </div>
     `).join('');
+}
 
+function renderWalletsReconcile(yearMonth) {
     const currentBalances = calculateBalances(yearMonth);
     const walletsMeta = [
         { key: 'card', label: 'Картка', current: currentBalances.card, initial: state.initialBalances.card },
@@ -392,20 +507,14 @@ function renderAllLists(yearMonth) {
             <button type="button" class="btn-mini" onclick="openReconcileModal('${w.key}')">Звірити</button>
         </div>
     `).join('');
+}
 
-    const txCatFilterEl = document.getElementById('tx-filter-category');
-    if (txCatFilterEl) {
-        const prevCatFilter = txCatFilterEl.value;
-        txCatFilterEl.innerHTML = `<option value="all">Усі категорії</option>${optionsHtml}`;
-        if (prevCatFilter === 'all' || state.categories.some(c => c.id === prevCatFilter)) {
-            txCatFilterEl.value = prevCatFilter;
-        }
-    }
-
+function renderTransactions(yearMonth) {
     const filteredTx = state.transactions
         .filter(tx => {
-            if (txFilterPeriod === 'month' && !tx.date.startsWith(yearMonth)) return false;
-            if (txSearchQuery && !tx.title.toLowerCase().includes(txSearchQuery)) return false;
+            const txDate = tx.date || '';
+            if (txFilterPeriod === 'month' && !txDate.startsWith(yearMonth)) return false;
+            if (txSearchQuery && !(tx.title || '').toLowerCase().includes(txSearchQuery)) return false;
             if (txFilterCategory !== 'all' && tx.categoryId !== txFilterCategory) return false;
             if (txFilterType === 'expense' && tx.type !== 'expense') return false;
             if (txFilterType === 'income' && tx.type !== 'income') return false;
@@ -413,7 +522,7 @@ function renderAllLists(yearMonth) {
             return true;
         })
         .sort((a, b) => {
-            const dateCmp = b.date.localeCompare(a.date);
+            const dateCmp = (b.date || '').localeCompare(a.date || '');
             return dateCmp !== 0 ? dateCmp : b.id - a.id;
         });
 
@@ -422,8 +531,9 @@ function renderAllLists(yearMonth) {
 
     const txGroups = new Map();
     filteredTx.forEach(tx => {
-        if (!txGroups.has(tx.date)) txGroups.set(tx.date, []);
-        txGroups.get(tx.date).push(tx);
+        const key = tx.date || 'Без дати';
+        if (!txGroups.has(key)) txGroups.set(key, []);
+        txGroups.get(key).push(tx);
     });
 
     const txList = document.getElementById('transactions-list');
@@ -467,10 +577,10 @@ function renderAllLists(yearMonth) {
             return `
                 <div class="list-item">
                     <div class="list-item__left">
-                        <span class="dot" style="background:${cat ? cat.color : '#888'}; width:10px; height:10px;"></span>
+                        <span class="dot" style="background:${cat ? escapeHtml(cat.color) : '#888'}; width:10px; height:10px;"></span>
                         <div>
-                            <strong>${tx.title}</strong>
-                            <div class="muted" style="font-size:0.8rem;">${cat ? cat.name : 'Без категорії'} • ${walletLabel}</div>
+                            <strong>${escapeHtml(tx.title)}</strong>
+                            <div class="muted" style="font-size:0.8rem;">${cat ? escapeHtml(cat.name) : 'Без категорії'} • ${walletLabel}</div>
                         </div>
                     </div>
                     <div class="list-item__actions">
@@ -485,19 +595,21 @@ function renderAllLists(yearMonth) {
         return `
             <div class="tx-day-group">
                 <div class="tx-day-header">
-                    <span class="tx-day-title">${formatHistoryDayLabel(dateStr)}</span>
+                    <span class="tx-day-title">${dateStr === 'Без дати' ? dateStr : formatHistoryDayLabel(dateStr)}</span>
                     <div class="tx-day-totals">${dayTotalsHtml}</div>
                 </div>
                 ${itemsHtml}
             </div>
         `;
     }).join('') : `<p class="muted">За вибраними фільтрами операцій не знайдено.</p>`;
+}
 
-    const totalBills = roundMoney(state.bills.reduce((sum, b) => sum + b.amount, 0));
+function renderBills(yearMonth) {
+    const totalBills = roundMoney(state.bills.reduce((sum, b) => sum + roundMoney(b.amount), 0));
     const paidBills = roundMoney(
         state.bills
             .filter(b => b.paidMonths && b.paidMonths.includes(yearMonth))
-            .reduce((sum, b) => sum + b.amount, 0)
+            .reduce((sum, b) => sum + roundMoney(b.amount), 0)
     );
 
     document.getElementById('bills-summary-badge').textContent = `Сплачено: ${paidBills} / ${totalBills} ₴`;
@@ -511,28 +623,30 @@ function renderAllLists(yearMonth) {
             <div class="list-item ${isPaid ? 'is-done' : ''}">
                 <div class="list-item__left">
                     <input type="checkbox" class="checkbox-custom" ${isPaid ? 'checked' : ''} onchange="toggleBillPaid(${bill.id}, '${yearMonth}')">
-                    <span class="dot" style="background:${cat ? cat.color : '#fbbf24'}; width:10px; height:10px;"></span>
+                    <span class="dot" style="background:${cat ? escapeHtml(cat.color) : '#fbbf24'}; width:10px; height:10px;"></span>
                     <div>
-                        <strong>${bill.title}</strong>
+                        <strong>${escapeHtml(bill.title)}</strong>
                         <div class="muted" style="font-size:0.8rem;">До ${bill.dueDay}-го числа • ${bill.wallet === 'cash' ? 'Готівка' : 'Картка'}</div>
                     </div>
                 </div>
-                <div class="list-item__left">
-                    <strong>${bill.amount} ₴</strong>
+                <div class="list-item__actions">
+                    <strong class="tx-amount">${bill.amount} ₴</strong>
                     <button class="delete-btn" onclick="openEditModal('bills', ${bill.id})">✎</button>
                     <button class="delete-btn" onclick="deleteBill(${bill.id})">✕</button>
                 </div>
             </div>
         `;
     }).join('') : `<p class="muted">Додай перший регулярний платіж зліва.</p>`;
+}
 
+function renderPlans(yearMonth) {
     const [ty, tm, td] = todayStr.split('-').map(Number);
     const weekEndDate = new Date(ty, tm - 1, td + 7);
     const weekEndStr = `${weekEndDate.getFullYear()}-${String(weekEndDate.getMonth() + 1).padStart(2, '0')}-${String(weekEndDate.getDate()).padStart(2, '0')}`;
 
     const filteredPlans = state.plans
         .filter(p => {
-            if (planSearchQuery && !p.title.toLowerCase().includes(planSearchQuery)) return false;
+            if (planSearchQuery && !(p.title || '').toLowerCase().includes(planSearchQuery)) return false;
             if (activeHorizon === 'today') return p.date === todayStr;
             if (activeHorizon === 'week') return Boolean(p.date && p.date >= todayStr && p.date <= weekEndStr);
             if (activeHorizon === 'month') return Boolean(p.date && p.date.startsWith(yearMonth));
@@ -549,37 +663,55 @@ function renderAllLists(yearMonth) {
             <div class="list-item ${plan.done ? 'is-done' : ''}">
                 <div class="list-item__left">
                     <input type="checkbox" class="checkbox-custom" ${plan.done ? 'checked' : ''} onchange="togglePlan(${plan.id})">
-                    <span class="dot" style="background:${cat ? cat.color : '#c084fc'}; width:10px; height:10px;"></span>
+                    <span class="dot" style="background:${cat ? escapeHtml(cat.color) : '#c084fc'}; width:10px; height:10px;"></span>
                     <div>
-                        <strong>${plan.title}</strong>
-                        <div class="muted" style="font-size:0.8rem;">${plan.date ? plan.date : 'Без дати'}</div>
+                        <strong>${escapeHtml(plan.title)}</strong>
+                        <div class="muted" style="font-size:0.8rem;">${plan.date ? escapeHtml(plan.date) : 'Без дати'}</div>
                     </div>
                 </div>
-                <div>
+                <div class="list-item__actions">
                     <button class="delete-btn" onclick="openEditModal('plans', ${plan.id})">✎</button>
                     <button class="delete-btn" onclick="deletePlan(${plan.id})">✕</button>
                 </div>
             </div>
         `;
     }).join('') : `<p class="muted">На цей період задач поки немає.</p>`;
+}
 
+function renderShopping() {
     const sortedShop = [...state.shopping].sort((a, b) => Number(a.bought) - Number(b.bought));
     document.getElementById('shopping-list').innerHTML = sortedShop.length ? sortedShop.map(item => `
         <div class="list-item ${item.bought ? 'is-done' : ''}">
             <div class="list-item__left">
                 <input type="checkbox" class="checkbox-custom" ${item.bought ? 'checked' : ''} onchange="toggleShop(${item.id})">
                 <div>
-                    <strong>${item.title}</strong>
+                    <strong>${escapeHtml(item.title)}</strong>
                     ${item.estPrice > 0 ? `<div class="muted" style="font-size:0.8rem;">~${item.estPrice} ₴</div>` : ''}
                 </div>
             </div>
-            <div class="list-item__left">
+            <div class="list-item__actions">
                 ${!item.bought && item.estPrice > 0 ? `<button class="btn-mini" onclick="buyAndCharge(${item.id})">Списати у витрати</button>` : ''}
                 <button class="delete-btn" onclick="openEditModal('shopping', ${item.id})">✎</button>
                 <button class="delete-btn" onclick="deleteShop(${item.id})">✕</button>
             </div>
         </div>
     `).join('') : `<p class="muted">Список покупок порожній.</p>`;
+}
+
+function renderLocalBackups() {
+    const container = document.getElementById('local-backups-list');
+    if (!container) return;
+    const backups = getLocalBackups();
+
+    container.innerHTML = backups.length ? backups.map((b, idx) => `
+        <div class="list-item">
+            <div>
+                <strong>${formatBackupTime(b.savedAt)}</strong>
+                <div class="muted" style="font-size: 0.8rem;">Записів у зліпку: ${b.recordsCount}</div>
+            </div>
+            <button type="button" class="btn-mini" onclick="handleRestoreLocalBackup(${idx})">Відновити</button>
+        </div>
+    `).join('') : `<p class="muted">Автоматичні точки відновлення з’являться після першого збереження.</p>`;
 }
 
 function renderDayDetails(dateStr) {
@@ -621,11 +753,11 @@ function renderDayDetails(dateStr) {
                     <div class="list-item__left">
                         <input type="checkbox" class="checkbox-custom" ${isPaid ? 'checked' : ''} onchange="toggleBillPaid(${b.id}, '${yearMonth}')">
                         <div>
-                            <strong>${b.title}</strong>
+                            <strong>${escapeHtml(b.title)}</strong>
                             <div class="muted" style="font-size: 0.78rem;">${isPaid ? 'Сплачено цього місяця' : 'Обов’язковий платіж'}</div>
                         </div>
                     </div>
-                    <strong>${b.amount} ₴</strong>
+                    <strong class="tx-amount">${b.amount} ₴</strong>
                 </div>
             `;
         });
@@ -636,8 +768,8 @@ function renderDayDetails(dateStr) {
                 <div class="list-item ${p.done ? 'is-done' : ''}">
                     <div class="list-item__left">
                         <input type="checkbox" class="checkbox-custom" ${p.done ? 'checked' : ''} onchange="togglePlan(${p.id})">
-                        <span class="dot" style="background:${cat ? cat.color : '#c084fc'}; width:10px; height:10px;"></span>
-                        <strong>${p.title}</strong>
+                        <span class="dot" style="background:${cat ? escapeHtml(cat.color) : '#c084fc'}; width:10px; height:10px;"></span>
+                        <strong>${escapeHtml(p.title)}</strong>
                     </div>
                     <button class="delete-btn" onclick="openEditModal('plans', ${p.id})" title="Редагувати">✎</button>
                 </div>
@@ -693,14 +825,14 @@ function renderDayDetails(dateStr) {
             html += `
                 <div class="list-item">
                     <div class="list-item__left">
-                        <span class="dot" style="background:${cat ? cat.color : '#888'}; width:10px; height:10px;"></span>
+                        <span class="dot" style="background:${cat ? escapeHtml(cat.color) : '#888'}; width:10px; height:10px;"></span>
                         <div>
-                            <strong>${tx.title}</strong>
-                            <div class="muted" style="font-size: 0.78rem;">${cat ? cat.name : 'Без категорії'} • ${walletText}</div>
+                            <strong>${escapeHtml(tx.title)}</strong>
+                            <div class="muted" style="font-size: 0.78rem;">${cat ? escapeHtml(cat.name) : 'Без категорії'} • ${walletText}</div>
                         </div>
                     </div>
-                    <div class="list-item__left">
-                        ${badgeHtml}
+                    <div class="list-item__actions">
+                        <div class="tx-amount">${badgeHtml}</div>
                         <button class="delete-btn" onclick="openEditModal('transactions', ${tx.id})" title="Редагувати">✎</button>
                     </div>
                 </div>
@@ -716,7 +848,7 @@ function renderDayDetails(dateStr) {
 
 // --- 7. ГОЛОВНЕ ОНОВЛЕННЯ ІНТЕРФЕЙСУ ---
 export function refreshUI() {
-    const yearMonth = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
+    const yearMonth = getCurrentYearMonth();
     document.getElementById('current-date-subtitle').textContent = yearMonth;
 
     const balances = calculateBalances(yearMonth);
@@ -726,7 +858,14 @@ export function refreshUI() {
     document.getElementById('net-profit').textContent = `${balances.netProfit} ₴`;
 
     renderLegend();
-    renderAllLists(yearMonth);
+    renderCategoriesAndSelects();
+    renderWalletsReconcile(yearMonth);
+    renderTransactions(yearMonth);
+    renderBills(yearMonth);
+    renderPlans(yearMonth);
+    renderShopping();
+    renderLocalBackups();
+
     renderCalendar(currentYear, currentMonth, selectedDate, (newDate) => {
         selectedDate = newDate;
         document.getElementById('inc-date').value = newDate;
@@ -745,6 +884,7 @@ editModal.addEventListener('click', (e) => {
 });
 
 window.openEditModal = (collection, id) => {
+    if (!guardSynced()) return;
     const item = state[collection].find(el => el.id === id);
     if (!item) return;
 
@@ -753,7 +893,7 @@ window.openEditModal = (collection, id) => {
     document.getElementById('edit-title').value = item.title;
 
     document.getElementById('edit-category').innerHTML = state.categories
-        .map(c => `<option value="${c.id}" ${c.id === item.categoryId ? 'selected' : ''}>${c.name}</option>`)
+        .map(c => `<option value="${escapeHtml(c.id)}" ${c.id === item.categoryId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`)
         .join('');
 
     const moneyRow = document.getElementById('edit-money-row');
@@ -793,6 +933,7 @@ window.openEditModal = (collection, id) => {
 
 document.getElementById('edit-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!guardSynced()) return;
     const collection = document.getElementById('edit-collection').value;
     const id = Number(document.getElementById('edit-id').value);
     const item = state[collection].find(el => el.id === id);
@@ -832,7 +973,8 @@ reconcileModal.addEventListener('click', (e) => {
 });
 
 window.openReconcileModal = (walletKey) => {
-    const yearMonth = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
+    if (!guardSynced()) return;
+    const yearMonth = getCurrentYearMonth();
     const currentVal = calculateBalances(yearMonth)[walletKey];
     const initialVal = roundMoney(state.initialBalances[walletKey]);
     reconcileDelta = roundMoney(currentVal - initialVal);
@@ -849,8 +991,7 @@ window.openReconcileModal = (walletKey) => {
 
 reconcileActualInput.addEventListener('input', () => {
     const walletKey = document.getElementById('reconcile-wallet').value;
-    const yearMonth = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
-    const currentVal = calculateBalances(yearMonth)[walletKey];
+    const currentVal = calculateBalances(getCurrentYearMonth())[walletKey];
     const actualVal = roundMoney(reconcileActualInput.value);
     const diff = roundMoney(actualVal - currentVal);
     const newInitial = roundMoney(actualVal - reconcileDelta);
@@ -860,6 +1001,7 @@ reconcileActualInput.addEventListener('input', () => {
 
 document.getElementById('reconcile-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!guardSynced()) return;
     const walletKey = document.getElementById('reconcile-wallet').value;
     const actualVal = roundMoney(reconcileActualInput.value);
     state.initialBalances[walletKey] = roundMoney(actualVal - reconcileDelta);
@@ -867,9 +1009,56 @@ document.getElementById('reconcile-form').addEventListener('submit', (e) => {
     reconcileModal.close();
     saveState();
     refreshUI();
+    showToast('Залишок оновлено');
 });
 
-// --- 10. АВТОРИЗАЦІЯ ТА ЗАПУСК ХМАРНОЇ СИНХРОНІЗАЦІЇ ---
+// --- 10. ЕКСПОРТ, ІМПОРТ ТА ЛОКАЛЬНІ ТОЧКИ ВІДНОВЛЕННЯ ---
+document.getElementById('export-backup-btn').addEventListener('click', () => {
+    const blob = new Blob([exportStateJSON()], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `my-space-backup-${todayStr}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    showToast('Резервну копію завантажено');
+});
+
+const importFileInput = document.getElementById('import-file-input');
+document.getElementById('import-backup-btn').addEventListener('click', () => {
+    if (!guardSynced()) return;
+    importFileInput.click();
+});
+
+importFileInput.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (!confirm('Відновити дані з обраного файлу? Поточний стан буде замінено.')) return;
+
+    try {
+        const text = await file.text();
+        await importStateJSON(text);
+        refreshUI();
+        showToast('Дані відновлено з файлу');
+    } catch (err) {
+        console.error(err);
+        showToast('Помилка: файл пошкоджений або має невірний формат');
+    }
+});
+
+window.handleRestoreLocalBackup = async (index) => {
+    if (!guardSynced()) return;
+    if (!confirm('Відкотити трекер до обраної точки відновлення?')) return;
+    const ok = await restoreLocalBackup(index);
+    if (ok) {
+        refreshUI();
+        showToast('Стан успішно відновлено');
+    }
+};
+
+// --- 11. АВТОРИЗАЦІЯ ТА ЗАПУСК ХМАРНОЇ СИНХРОНІЗАЦІЇ ---
 document.getElementById('login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = document.getElementById('login-email').value.trim();
@@ -897,5 +1086,8 @@ initCloudSync(
     },
     () => {
         refreshUI();
+    },
+    (status, label) => {
+        updateSyncIndicator(status, label);
     }
 );
