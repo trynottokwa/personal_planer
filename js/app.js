@@ -38,10 +38,14 @@ let activeHorizon = 'today';
 let planSearchQuery = '';
 
 let txSearchQuery = '';
-let txFilterPeriod = 'all';
+let txFilterPeriod = 'month';
 let txFilterType = 'all';
 let txFilterCategory = 'all';
 
+const MONTHS_NOMINATIVE = [
+    'Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень',
+    'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'
+];
 const MONTHS_GENITIVE = [
     'січня', 'лютого', 'березня', 'квітня', 'травня', 'червня',
     'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'
@@ -195,19 +199,20 @@ navItems.forEach(btn => {
 });
 
 // --- 3. НАВІГАЦІЯ КАЛЕНДАРЯ ТА ДНІВ ---
-document.getElementById('prev-month').addEventListener('click', () => {
-    currentMonth--;
+function shiftMonth(delta) {
+    currentMonth += delta;
     if (currentMonth < 0) { currentMonth = 11; currentYear--; }
-    refreshUI();
-});
-
-document.getElementById('next-month').addEventListener('click', () => {
-    currentMonth++;
     if (currentMonth > 11) { currentMonth = 0; currentYear++; }
     refreshUI();
-});
+}
+
+document.getElementById('prev-month').addEventListener('click', () => shiftMonth(-1));
+document.getElementById('next-month').addEventListener('click', () => shiftMonth(1));
+document.getElementById('analytics-prev-month')?.addEventListener('click', () => shiftMonth(-1));
+document.getElementById('analytics-next-month')?.addEventListener('click', () => shiftMonth(1));
 
 function setSelectedDate(newDateStr) {
+    const prevYM = getCurrentYearMonth();
     selectedDate = newDateStr;
     const [y, m] = newDateStr.split('-').map(Number);
     currentYear = y;
@@ -215,7 +220,12 @@ function setSelectedDate(newDateStr) {
     document.getElementById('inc-date').value = newDateStr;
     document.getElementById('exp-date').value = newDateStr;
     document.getElementById('plan-date').value = newDateStr;
-    refreshUI();
+
+    if (getCurrentYearMonth() !== prevYM) {
+        refreshUI();
+    } else {
+        updateSelectedDayViews();
+    }
 }
 
 function shiftSelectedDate(deltaDays) {
@@ -246,7 +256,7 @@ document.getElementById('quick-expense-form').addEventListener('submit', (e) => 
     });
     resetFormPreservingSelects(e.target, ['quick-exp-category', 'quick-exp-wallet']);
     saveState();
-    refreshUI();
+    updateFinanceViews();
 });
 
 document.getElementById('category-form').addEventListener('submit', (e) => {
@@ -280,7 +290,7 @@ document.getElementById('income-form').addEventListener('submit', (e) => {
     resetFormPreservingSelects(e.target, ['inc-category', 'inc-wallet']);
     document.getElementById('inc-date').value = selectedDate;
     saveState();
-    refreshUI();
+    updateFinanceViews();
 });
 
 const expTypeSelect = document.getElementById('exp-type');
@@ -317,7 +327,7 @@ document.getElementById('expense-form').addEventListener('submit', (e) => {
     document.getElementById('exp-date').value = selectedDate;
     expTypeSelect.dispatchEvent(new Event('change'));
     saveState();
-    refreshUI();
+    updateFinanceViews();
 });
 
 document.getElementById('bill-form').addEventListener('submit', (e) => {
@@ -337,7 +347,7 @@ document.getElementById('bill-form').addEventListener('submit', (e) => {
     });
     resetFormPreservingSelects(e.target, ['bill-category', 'bill-wallet']);
     saveState();
-    refreshUI();
+    updateBillsViews();
 });
 
 document.querySelectorAll('.horizon-btn').forEach(btn => {
@@ -365,7 +375,7 @@ document.getElementById('plan-form').addEventListener('submit', (e) => {
     resetFormPreservingSelects(e.target, ['plan-category']);
     document.getElementById('plan-date').value = selectedDate;
     saveState();
-    refreshUI();
+    updatePlansViews();
 
     if (planDate && activeHorizon === 'today' && planDate !== getTodayStr()) {
         showToast(`Задачу додано на ${planDate}`);
@@ -387,16 +397,19 @@ document.getElementById('tx-search').addEventListener('input', debounce((e) => {
 document.getElementById('tx-filter-period').addEventListener('change', (e) => {
     txFilterPeriod = e.target.value;
     renderTransactions(getCurrentYearMonth());
+    renderCategoryAnalytics(getCurrentYearMonth());
 });
 
 document.getElementById('tx-filter-type').addEventListener('change', (e) => {
     txFilterType = e.target.value;
     renderTransactions(getCurrentYearMonth());
+    renderCategoryAnalytics(getCurrentYearMonth());
 });
 
 document.getElementById('tx-filter-category').addEventListener('change', (e) => {
     txFilterCategory = e.target.value;
     renderTransactions(getCurrentYearMonth());
+    renderCategoryAnalytics(getCurrentYearMonth());
 });
 
 document.getElementById('shopping-form').addEventListener('submit', (e) => {
@@ -413,10 +426,18 @@ document.getElementById('shopping-form').addEventListener('submit', (e) => {
     });
     resetFormPreservingSelects(e.target, ['shop-category']);
     saveState();
-    refreshUI();
+    updateShoppingViews();
 });
 
-// --- 5. ДІЇ З ЕЛЕМЕНТАМИ (З ПІДТРИМКОЮ UNDO) ---
+// --- 5. ДІЇ З ЕЛЕМЕНТАМИ (З ПІДТРИМКОЮ UNDO ТА ТОЧКОВИМ ОНОВЛЕННЯМ) ---
+function updateByCollection(collection) {
+    if (collection === 'transactions') updateFinanceViews();
+    else if (collection === 'bills') updateBillsViews();
+    else if (collection === 'plans') updatePlansViews();
+    else if (collection === 'shopping') updateShoppingViews();
+    else refreshUI();
+}
+
 function deleteWithUndo(collection, id, label) {
     if (!guardSynced()) return;
     const list = state[collection];
@@ -425,12 +446,12 @@ function deleteWithUndo(collection, id, label) {
 
     const [removed] = list.splice(index, 1);
     saveState({ allowEmpty: true });
-    refreshUI();
+    updateByCollection(collection);
 
     showToast(`${label} видалено`, () => {
         state[collection].splice(Math.min(index, state[collection].length), 0, removed);
         saveState();
-        refreshUI();
+        updateByCollection(collection);
     });
 }
 
@@ -440,7 +461,32 @@ window.deleteBill = (id) => deleteWithUndo('bills', id, 'Платіж');
 window.deletePlan = (id) => deleteWithUndo('plans', id, 'Задачу');
 window.deleteShop = (id) => deleteWithUndo('shopping', id, 'Покупку');
 
-// Оплата регулярного платежу фіксується окремою транзакцією, захищеною від майбутніх змін тарифу
+window.filterHistoryByCategory = (catId) => {
+    const isSameActive = txFilterCategory === catId
+        && txFilterPeriod === 'month'
+        && txFilterType === 'expense';
+
+    if (isSameActive) {
+        txFilterCategory = 'all';
+        txFilterType = 'all';
+    } else {
+        txFilterCategory = catId;
+        txFilterPeriod = 'month';
+        txFilterType = 'expense';
+    }
+
+    const catEl = document.getElementById('tx-filter-category');
+    const periodEl = document.getElementById('tx-filter-period');
+    const typeEl = document.getElementById('tx-filter-type');
+    if (catEl) catEl.value = txFilterCategory;
+    if (periodEl) periodEl.value = txFilterPeriod;
+    if (typeEl) typeEl.value = txFilterType;
+
+    const ym = getCurrentYearMonth();
+    renderCategoryAnalytics(ym);
+    renderTransactions(ym);
+};
+
 window.toggleBillPaid = (id, yearMonth) => {
     if (!guardSynced()) return;
     const bill = state.bills.find(b => b.id === id);
@@ -477,7 +523,7 @@ window.toggleBillPaid = (id, yearMonth) => {
     }
 
     saveState({ allowEmpty: true });
-    refreshUI();
+    updateBillsViews();
 };
 
 window.togglePlan = (id) => {
@@ -485,7 +531,9 @@ window.togglePlan = (id) => {
     const p = state.plans.find(item => item.id === id);
     if (p) p.done = !p.done;
     saveState();
-    refreshUI();
+    renderPlans(getCurrentYearMonth());
+    renderDayDetails(selectedDate);
+    renderLocalBackups();
 };
 
 window.toggleShop = (id) => {
@@ -493,7 +541,7 @@ window.toggleShop = (id) => {
     const s = state.shopping.find(item => item.id === id);
     if (s) s.bought = !s.bought;
     saveState();
-    refreshUI();
+    updateShoppingViews();
 };
 
 window.buyAndCharge = (id) => {
@@ -517,11 +565,30 @@ window.buyAndCharge = (id) => {
         });
     }
     saveState();
-    refreshUI();
+    updateFinanceViews();
+    renderShopping();
     showToast(`Списано (${wallet === 'cash' ? 'Готівка' : 'Картка'}): ${item.estPrice} ₴`);
 };
 
-// --- 6. ТОЧКОВИЙ РЕНДЕР РОЗДІЛІВ ---
+// --- 6. ТОЧКОВІ ФУНКЦІЇ РЕНДЕРУ ---
+function updateKPI(yearMonth = getCurrentYearMonth()) {
+    document.getElementById('current-date-subtitle').textContent = yearMonth;
+    const quickDateBadge = document.getElementById('quick-exp-date-badge');
+    if (quickDateBadge) quickDateBadge.textContent = `На дату: ${selectedDate}`;
+
+    const balances = calculateBalances(yearMonth);
+    document.getElementById('balance-card').textContent = `${balances.card} ₴`;
+    document.getElementById('balance-cash').textContent = `${balances.cash} ₴`;
+    document.getElementById('balance-savings').textContent = `${balances.savings} ₴`;
+    document.getElementById('net-profit').textContent = `${balances.netProfit} ₴`;
+}
+
+function renderCalendarView() {
+    renderCalendar(currentYear, currentMonth, selectedDate, (newDate) => {
+        setSelectedDate(newDate);
+    });
+}
+
 function renderCategoriesAndSelects() {
     const optionsHtml = state.categories
         .map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
@@ -550,10 +617,13 @@ function renderCategoriesAndSelects() {
 
     const txCatFilterEl = document.getElementById('tx-filter-category');
     if (txCatFilterEl) {
-        const prevCatFilter = txCatFilterEl.value;
+        const prevCatFilter = txFilterCategory;
         txCatFilterEl.innerHTML = `<option value="all">Усі категорії</option>${optionsHtml}`;
         if (prevCatFilter === 'all' || state.categories.some(c => c.id === prevCatFilter)) {
             txCatFilterEl.value = prevCatFilter;
+        } else {
+            txFilterCategory = 'all';
+            txCatFilterEl.value = 'all';
         }
     }
 
@@ -585,6 +655,115 @@ function renderWalletsReconcile(yearMonth) {
             <button type="button" class="btn-mini" onclick="openReconcileModal('${w.key}')">Звірити</button>
         </div>
     `).join('');
+}
+
+function renderCategoryAnalytics(yearMonth) {
+    const listEl = document.getElementById('category-analytics-list');
+    const totalEl = document.getElementById('analytics-total-spent');
+    const monthLabelEl = document.getElementById('analytics-month-label');
+    if (!listEl || !totalEl) return;
+
+    const [y, m] = yearMonth.split('-').map(Number);
+    if (monthLabelEl && MONTHS_NOMINATIVE[m - 1]) {
+        monthLabelEl.textContent = `${MONTHS_NOMINATIVE[m - 1]} ${y}`;
+    }
+
+    const totalsMap = new Map();
+    let totalSpent = 0;
+    let extraCostsTotal = 0;
+
+    state.transactions.forEach(tx => {
+        if (!(tx.date || '').startsWith(yearMonth)) return;
+
+        if (tx.type === 'expense') {
+            const amount = roundMoney(tx.amount);
+            if (amount <= 0) return;
+            const key = tx.categoryId || '__uncategorized__';
+            totalsMap.set(key, roundMoney((totalsMap.get(key) || 0) + amount));
+            totalSpent = roundMoney(totalSpent + amount);
+        } else if (tx.type === 'income' && roundMoney(tx.extraCosts) > 0) {
+            const extra = roundMoney(tx.extraCosts);
+            extraCostsTotal = roundMoney(extraCostsTotal + extra);
+            totalSpent = roundMoney(totalSpent + extra);
+        }
+    });
+
+    totalEl.textContent = `${totalSpent} ₴`;
+
+    const rows = Array.from(totalsMap.entries()).map(([catId, amount]) => {
+        const cat = state.categories.find(c => c.id === catId);
+        return {
+            id: catId,
+            name: cat ? cat.name : 'Без категорії',
+            color: cat ? cat.color : '#888888',
+            amount,
+            clickable: Boolean(cat)
+        };
+    });
+
+    if (extraCostsTotal > 0) {
+        rows.push({
+            id: '__extra_costs__',
+            name: 'Супутні витрати до доходів',
+            color: '#94a3b8',
+            amount: extraCostsTotal,
+            clickable: false
+        });
+    }
+
+    rows.sort((a, b) => b.amount - a.amount);
+
+    if (!rows.length) {
+        listEl.innerHTML = `<p class="muted">За цей місяць витрат поки немає.</p>`;
+        return;
+    }
+
+    listEl.innerHTML = rows.map(row => {
+        const pct = totalSpent > 0 ? Math.round((row.amount / totalSpent) * 100) : 0;
+        const barWidth = totalSpent > 0 ? Math.max(3, Math.round((row.amount / totalSpent) * 100)) : 0;
+        const isActive = row.clickable
+            && txFilterCategory === row.id
+            && txFilterPeriod === 'month'
+            && txFilterType === 'expense';
+
+        if (!row.clickable) {
+            return `
+                <div class="analytics-item analytics-item--static">
+                    <div class="analytics-item__head">
+                        <span class="analytics-item__name">
+                            <span class="dot" style="background:${escapeHtml(row.color)}; width:10px; height:10px;"></span>
+                            <strong>${escapeHtml(row.name)}</strong>
+                        </span>
+                        <span class="analytics-item__values">
+                            <strong>${row.amount} ₴</strong>
+                            <span class="muted" style="font-size:0.8rem;">${pct}%</span>
+                        </span>
+                    </div>
+                    <div class="analytics-bar-track">
+                        <div class="analytics-bar-fill" style="width:${barWidth}%; background:${escapeHtml(row.color)};"></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        return `
+            <button type="button" class="analytics-item ${isActive ? 'is-active' : ''}" onclick="filterHistoryByCategory('${escapeHtml(row.id)}')">
+                <div class="analytics-item__head">
+                    <span class="analytics-item__name">
+                        <span class="dot" style="background:${escapeHtml(row.color)}; width:10px; height:10px;"></span>
+                        <strong>${escapeHtml(row.name)}</strong>
+                    </span>
+                    <span class="analytics-item__values">
+                        <strong>${row.amount} ₴</strong>
+                        <span class="muted" style="font-size:0.8rem;">${pct}%</span>
+                    </span>
+                </div>
+                <div class="analytics-bar-track">
+                    <div class="analytics-bar-fill" style="width:${barWidth}%; background:${escapeHtml(row.color)};"></div>
+                </div>
+            </button>
+        `;
+    }).join('');
 }
 
 function renderTransactions(yearMonth) {
@@ -944,36 +1123,63 @@ function renderDayDetails(dateStr) {
     boxEl.innerHTML = html;
 }
 
-// --- 7. ГОЛОВНЕ ОНОВЛЕННЯ ІНТЕРФЕЙСУ ---
-export function refreshUI() {
-    const yearMonth = getCurrentYearMonth();
-    document.getElementById('current-date-subtitle').textContent = yearMonth;
-
+// --- 7. ГРУПОВІ ТА ПОВНІ ОНОВЛЕННЯ ІНТЕРФЕЙСУ ---
+function updateSelectedDayViews() {
     const quickDateBadge = document.getElementById('quick-exp-date-badge');
     if (quickDateBadge) quickDateBadge.textContent = `На дату: ${selectedDate}`;
+    renderCalendarView();
+    renderDayDetails(selectedDate);
+}
 
-    const balances = calculateBalances(yearMonth);
-    document.getElementById('balance-card').textContent = `${balances.card} ₴`;
-    document.getElementById('balance-cash').textContent = `${balances.cash} ₴`;
-    document.getElementById('balance-savings').textContent = `${balances.savings} ₴`;
-    document.getElementById('net-profit').textContent = `${balances.netProfit} ₴`;
+function updateFinanceViews() {
+    const ym = getCurrentYearMonth();
+    updateKPI(ym);
+    renderCategoryAnalytics(ym);
+    renderTransactions(ym);
+    renderBills(ym);
+    renderWalletsReconcile(ym);
+    renderCalendarView();
+    renderDayDetails(selectedDate);
+    renderLocalBackups();
+}
 
+function updateBillsViews() {
+    const ym = getCurrentYearMonth();
+    updateKPI(ym);
+    renderBills(ym);
+    renderCategoryAnalytics(ym);
+    renderTransactions(ym);
+    renderWalletsReconcile(ym);
+    renderCalendarView();
+    renderDayDetails(selectedDate);
+    renderLocalBackups();
+}
+
+function updatePlansViews() {
+    renderPlans(getCurrentYearMonth());
+    renderCalendarView();
+    renderDayDetails(selectedDate);
+    renderLocalBackups();
+}
+
+function updateShoppingViews() {
+    renderShopping();
+    renderLocalBackups();
+}
+
+export function refreshUI() {
+    const yearMonth = getCurrentYearMonth();
+    updateKPI(yearMonth);
     renderLegend();
     renderCategoriesAndSelects();
     renderWalletsReconcile(yearMonth);
+    renderCategoryAnalytics(yearMonth);
     renderTransactions(yearMonth);
     renderBills(yearMonth);
     renderPlans(yearMonth);
     renderShopping();
     renderLocalBackups();
-
-    renderCalendar(currentYear, currentMonth, selectedDate, (newDate) => {
-        selectedDate = newDate;
-        document.getElementById('inc-date').value = newDate;
-        document.getElementById('exp-date').value = newDate;
-        document.getElementById('plan-date').value = newDate;
-        refreshUI();
-    });
+    renderCalendarView();
     renderDayDetails(selectedDate);
 }
 
@@ -1105,7 +1311,7 @@ document.getElementById('edit-form').addEventListener('submit', (e) => {
 
     editModal.close();
     saveState();
-    refreshUI();
+    updateByCollection(collection);
 });
 
 // --- 9. МОДАЛЬНЕ ВІКНО ЗВІРКИ ЗАЛИШКУ ---
@@ -1156,7 +1362,10 @@ document.getElementById('reconcile-form').addEventListener('submit', (e) => {
 
     reconcileModal.close();
     saveState();
-    refreshUI();
+    const ym = getCurrentYearMonth();
+    updateKPI(ym);
+    renderWalletsReconcile(ym);
+    renderLocalBackups();
     showToast('Залишок оновлено');
 });
 
