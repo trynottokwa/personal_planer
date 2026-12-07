@@ -3,6 +3,8 @@ import {
     saveState,
     calculateBalances,
     roundMoney,
+    getEffectiveDueDay,
+    getBillPaymentTx,
     initCloudSync,
     loginUser,
     logoutUser,
@@ -331,8 +333,7 @@ document.getElementById('bill-form').addEventListener('submit', (e) => {
         amount,
         dueDay,
         categoryId: document.getElementById('bill-category').value,
-        wallet: document.getElementById('bill-wallet').value,
-        paidMonths: []
+        wallet: document.getElementById('bill-wallet').value
     });
     resetFormPreservingSelects(e.target, ['bill-category', 'bill-wallet']);
     saveState();
@@ -439,17 +440,43 @@ window.deleteBill = (id) => deleteWithUndo('bills', id, 'Платіж');
 window.deletePlan = (id) => deleteWithUndo('plans', id, 'Задачу');
 window.deleteShop = (id) => deleteWithUndo('shopping', id, 'Покупку');
 
+// Оплата регулярного платежу фіксується окремою транзакцією, захищеною від майбутніх змін тарифу
 window.toggleBillPaid = (id, yearMonth) => {
     if (!guardSynced()) return;
     const bill = state.bills.find(b => b.id === id);
     if (!bill) return;
-    if (!bill.paidMonths) bill.paidMonths = [];
-    if (bill.paidMonths.includes(yearMonth)) {
-        bill.paidMonths = bill.paidMonths.filter(m => m !== yearMonth);
+
+    const existingTx = getBillPaymentTx(bill.id, yearMonth);
+    if (existingTx) {
+        state.transactions = state.transactions.filter(tx => tx.id !== existingTx.id);
+        showToast(`Оплату «${bill.title}» за ${yearMonth} скасовано`);
     } else {
-        bill.paidMonths.push(yearMonth);
+        const today = getTodayStr();
+        const [y, m] = yearMonth.split('-').map(Number);
+        const effDay = getEffectiveDueDay(bill.dueDay, y, m - 1);
+        const txDate = today.startsWith(yearMonth)
+            ? today
+            : `${yearMonth}-${String(effDay).padStart(2, '0')}`;
+
+        state.transactions.unshift({
+            id: Date.now(),
+            date: txDate,
+            type: 'expense',
+            categoryId: bill.categoryId || 'cat_bills',
+            title: bill.title,
+            amount: roundMoney(bill.amount),
+            wallet: bill.wallet === 'cash' ? 'cash' : 'card',
+            billId: bill.id,
+            billMonth: yearMonth
+        });
+        showToast(`Списано платіж «${bill.title}»: ${roundMoney(bill.amount)} ₴`);
     }
-    saveState();
+
+    if (Array.isArray(bill.paidMonths) && bill.paidMonths.length) {
+        bill.paidMonths = bill.paidMonths.filter(m => m !== yearMonth);
+    }
+
+    saveState({ allowEmpty: true });
     refreshUI();
 };
 
@@ -608,6 +635,7 @@ function renderTransactions(yearMonth) {
                 : (tx.type === 'transfer_from_savings'
                     ? `На: ${tx.wallet === 'card' ? 'Картку' : 'Готівку'}`
                     : (tx.wallet === 'card' ? 'Картка' : 'Готівка'));
+            const billTag = tx.billId ? ' • Платіж' : '';
 
             let amountHtml = '';
             if (tx.type === 'income') {
@@ -631,7 +659,7 @@ function renderTransactions(yearMonth) {
                         <span class="dot" style="background:${cat ? escapeHtml(cat.color) : '#888'}; width:10px; height:10px;"></span>
                         <div>
                             <strong>${escapeHtml(tx.title)}</strong>
-                            <div class="muted" style="font-size:0.8rem;">${cat ? escapeHtml(cat.name) : 'Без категорії'} • ${walletLabel}</div>
+                            <div class="muted" style="font-size:0.8rem;">${cat ? escapeHtml(cat.name) : 'Без категорії'} • ${walletLabel}${billTag}</div>
                         </div>
                     </div>
                     <div class="list-item__actions">
@@ -656,20 +684,25 @@ function renderTransactions(yearMonth) {
 }
 
 function renderBills(yearMonth) {
-    const totalBills = roundMoney(state.bills.reduce((sum, b) => sum + roundMoney(b.amount), 0));
-    const paidBills = roundMoney(
-        state.bills
-            .filter(b => b.paidMonths && b.paidMonths.includes(yearMonth))
-            .reduce((sum, b) => sum + roundMoney(b.amount), 0)
-    );
+    const [y, m] = yearMonth.split('-').map(Number);
 
-    document.getElementById('bills-summary-badge').textContent = `Сплачено: ${paidBills} / ${totalBills} ₴`;
-    const pct = totalBills > 0 ? Math.min(100, Math.round((paidBills / totalBills) * 100)) : 0;
-    document.getElementById('bills-progress-fill').style.width = `${pct}%`;
+    let totalBills = 0;
+    let paidBills = 0;
 
-    document.getElementById('bills-list').innerHTML = state.bills.length ? state.bills.map(bill => {
-        const isPaid = bill.paidMonths && bill.paidMonths.includes(yearMonth);
+    const billsHtml = state.bills.map(bill => {
+        const paidTx = getBillPaymentTx(bill.id, yearMonth);
+        const isPaid = Boolean(paidTx);
+        const displayAmount = paidTx ? roundMoney(paidTx.amount) : roundMoney(bill.amount);
+        totalBills = roundMoney(totalBills + displayAmount);
+        if (isPaid) paidBills = roundMoney(paidBills + displayAmount);
+
         const cat = state.categories.find(c => c.id === bill.categoryId);
+        const effDay = getEffectiveDueDay(bill.dueDay, y, m - 1);
+        const dayHint = effDay !== Number(bill.dueDay)
+            ? `До ${effDay}-го числа (замість ${bill.dueDay}-го)`
+            : `До ${bill.dueDay}-го числа`;
+        const walletLabel = (paidTx ? paidTx.wallet : bill.wallet) === 'cash' ? 'Готівка' : 'Картка';
+
         return `
             <div class="list-item ${isPaid ? 'is-done' : ''}">
                 <div class="list-item__left">
@@ -677,17 +710,25 @@ function renderBills(yearMonth) {
                     <span class="dot" style="background:${cat ? escapeHtml(cat.color) : '#fbbf24'}; width:10px; height:10px;"></span>
                     <div>
                         <strong>${escapeHtml(bill.title)}</strong>
-                        <div class="muted" style="font-size:0.8rem;">До ${bill.dueDay}-го числа • ${bill.wallet === 'cash' ? 'Готівка' : 'Картка'}</div>
+                        <div class="muted" style="font-size:0.8rem;">${dayHint} • ${walletLabel}</div>
                     </div>
                 </div>
                 <div class="list-item__actions">
-                    <strong class="tx-amount">${bill.amount} ₴</strong>
+                    <strong class="tx-amount">${displayAmount} ₴</strong>
                     <button class="delete-btn" onclick="openEditModal('bills', ${bill.id})">✎</button>
                     <button class="delete-btn" onclick="deleteBill(${bill.id})">✕</button>
                 </div>
             </div>
         `;
-    }).join('') : `<p class="muted">Додай перший регулярний платіж зліва.</p>`;
+    }).join('');
+
+    document.getElementById('bills-summary-badge').textContent = `Сплачено: ${paidBills} / ${totalBills} ₴`;
+    const pct = totalBills > 0 ? Math.min(100, Math.round((paidBills / totalBills) * 100)) : 0;
+    document.getElementById('bills-progress-fill').style.width = `${pct}%`;
+
+    document.getElementById('bills-list').innerHTML = state.bills.length
+        ? billsHtml
+        : `<p class="muted">Додай перший регулярний платіж зліва.</p>`;
 }
 
 function renderPlans(yearMonth) {
@@ -770,14 +811,14 @@ function renderLocalBackups() {
 function renderDayDetails(dateStr) {
     const titleEl = document.getElementById('selected-day-title');
     const boxEl = document.getElementById('day-details-box');
-    const dayNumber = Number(dateStr.split('-')[2]);
+    const [y, m, dayNumber] = dateStr.split('-').map(Number);
     const yearMonth = dateStr.slice(0, 7);
 
     titleEl.textContent = `Огляд за ${dateStr}`;
 
     const dayTx = state.transactions.filter(t => t.date === dateStr);
     const dayPlans = state.plans.filter(p => p.date === dateStr);
-    const dayBills = state.bills.filter(b => Number(b.dueDay) === dayNumber);
+    const dayBills = state.bills.filter(b => getEffectiveDueDay(b.dueDay, y, m - 1) === dayNumber);
 
     if (!dayTx.length && !dayPlans.length && !dayBills.length) {
         boxEl.innerHTML = `<p class="muted">На цю дату поки немає записів.</p>`;
@@ -787,7 +828,8 @@ function renderDayDetails(dateStr) {
     let html = '<div style="display: flex; flex-direction: column; gap: 20px;">';
 
     if (dayPlans.length || dayBills.length) {
-        const doneCount = dayPlans.filter(p => p.done).length + dayBills.filter(b => b.paidMonths?.includes(yearMonth)).length;
+        const doneCount = dayPlans.filter(p => p.done).length
+            + dayBills.filter(b => Boolean(getBillPaymentTx(b.id, yearMonth))).length;
         const totalTasks = dayPlans.length + dayBills.length;
 
         html += `
@@ -800,7 +842,9 @@ function renderDayDetails(dateStr) {
         `;
 
         dayBills.forEach(b => {
-            const isPaid = b.paidMonths && b.paidMonths.includes(yearMonth);
+            const paidTx = getBillPaymentTx(b.id, yearMonth);
+            const isPaid = Boolean(paidTx);
+            const displayAmount = paidTx ? roundMoney(paidTx.amount) : roundMoney(b.amount);
             html += `
                 <div class="list-item ${isPaid ? 'is-done' : ''}" style="border-color: ${isPaid ? 'var(--border-color)' : 'var(--warning)'};">
                     <div class="list-item__left">
@@ -810,7 +854,7 @@ function renderDayDetails(dateStr) {
                             <div class="muted" style="font-size: 0.78rem;">${isPaid ? 'Сплачено цього місяця' : 'Обов’язковий платіж'}</div>
                         </div>
                     </div>
-                    <strong class="tx-amount">${b.amount} ₴</strong>
+                    <strong class="tx-amount">${displayAmount} ₴</strong>
                 </div>
             `;
         });
@@ -858,6 +902,7 @@ function renderDayDetails(dateStr) {
             const walletText = (tx.type === 'card_to_cash' || tx.type === 'cash_to_card')
                 ? 'Між рахунками'
                 : (tx.wallet === 'cash' ? 'Готівка' : 'Картка');
+            const billTag = tx.billId ? ' • Платіж' : '';
 
             let badgeHtml = '';
             if (tx.type === 'income') {
@@ -881,7 +926,7 @@ function renderDayDetails(dateStr) {
                         <span class="dot" style="background:${cat ? escapeHtml(cat.color) : '#888'}; width:10px; height:10px;"></span>
                         <div>
                             <strong>${escapeHtml(tx.title)}</strong>
-                            <div class="muted" style="font-size: 0.78rem;">${cat ? escapeHtml(cat.name) : 'Без категорії'} • ${walletText}</div>
+                            <div class="muted" style="font-size: 0.78rem;">${cat ? escapeHtml(cat.name) : 'Без категорії'} • ${walletText}${billTag}</div>
                         </div>
                     </div>
                     <div class="list-item__actions">

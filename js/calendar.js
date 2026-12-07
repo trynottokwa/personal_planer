@@ -1,4 +1,4 @@
-import { state } from './state.js';
+import { state, getEffectiveDueDay } from './state.js';
 
 const MONTH_NAMES = [
     'Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень',
@@ -7,12 +7,21 @@ const MONTH_NAMES = [
 
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
 
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 export function renderLegend() {
     const legendBox = document.getElementById('calendar-legend');
     if (!legendBox) return;
 
     legendBox.innerHTML = state.categories
-        .map(cat => `<span><i class="dot" style="background-color: ${cat.color}"></i> ${cat.name}</span>`)
+        .map(cat => `<span><i class="dot" style="background-color: ${escapeHtml(cat.color)}"></i> ${escapeHtml(cat.name)}</span>`)
         .join('');
 }
 
@@ -47,12 +56,12 @@ export function renderCalendar(year, month, selectedDate, onSelectDate) {
         cell.className = 'calendar-day';
         if (dateStr === selectedDate) cell.classList.add('selected');
 
-        const dayDots = getDotsForDate(dateStr, day);
+        const dayDots = getDotsForDate(dateStr, day, year, month);
 
         cell.innerHTML = `
             <span>${day}</span>
             <div class="dots-row">
-                ${dayDots.map(color => `<i class="dot" style="background-color: ${color}"></i>`).join('')}
+                ${dayDots.map(color => `<i class="dot" style="background-color: ${escapeHtml(color)}"></i>`).join('')}
             </div>
         `;
 
@@ -61,7 +70,7 @@ export function renderCalendar(year, month, selectedDate, onSelectDate) {
     }
 }
 
-function getDotsForDate(dateStr, dayNumber) {
+function getDotsForDate(dateStr, dayNumber, year, month) {
     const colors = new Set();
 
     state.transactions.forEach(tx => {
@@ -79,7 +88,7 @@ function getDotsForDate(dateStr, dayNumber) {
     });
 
     state.bills.forEach(bill => {
-        if (Number(bill.dueDay) === dayNumber) {
+        if (getEffectiveDueDay(bill.dueDay, year, month) === dayNumber) {
             const cat = state.categories.find(c => c.id === bill.categoryId);
             colors.add(cat ? cat.color : '#fbbf24');
         }

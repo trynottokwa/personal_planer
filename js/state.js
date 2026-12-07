@@ -61,6 +61,24 @@ let statusCallback = null;
 
 const MAX_LOCAL_BACKUPS = 5;
 
+export function roundMoney(value) {
+    return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+// Повертає реальний день оплати з урахуванням коротких місяців (28/29/30 днів)
+export function getEffectiveDueDay(dueDay, year, monthIndex) {
+    const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+    const parsed = Number(dueDay) || 1;
+    return Math.min(Math.max(1, parsed), daysInMonth);
+}
+
+// Шукає транзакцію оплати конкретного регулярного платежу за обраний місяць
+export function getBillPaymentTx(billId, yearMonth) {
+    return state.transactions.find(
+        tx => tx.billId === billId && tx.billMonth === yearMonth
+    ) || null;
+}
+
 function countRecords(data) {
     return (data.transactions?.length || 0)
         + (data.bills?.length || 0)
@@ -74,6 +92,56 @@ function getBackupStorageKey(uid) {
 
 function normalizeStateData(rawData = {}) {
     const base = structuredClone(defaultState);
+    const transactions = Array.isArray(rawData.transactions)
+        ? rawData.transactions.filter(tx => tx && typeof tx === 'object').map(tx => ({ ...tx }))
+        : [];
+    const bills = Array.isArray(rawData.bills)
+        ? rawData.bills.filter(b => b && typeof b === 'object').map(b => ({ ...b }))
+        : [];
+    const plans = Array.isArray(rawData.plans)
+        ? rawData.plans.filter(p => p && typeof p === 'object').map(p => ({ ...p }))
+        : [];
+    const shopping = Array.isArray(rawData.shopping)
+        ? rawData.shopping.filter(s => s && typeof s === 'object').map(s => ({ ...s }))
+        : [];
+
+    // Автоматична міграція старих оплат із paidMonths у фіксовані транзакції
+    bills.forEach(bill => {
+        if (Array.isArray(bill.paidMonths) && bill.paidMonths.length > 0) {
+            bill.paidMonths.forEach(ym => {
+                if (typeof ym !== 'string' || !/^\d{4}-\d{2}$/.test(ym)) return;
+                const alreadyExists = transactions.some(
+                    tx => tx.billId === bill.id && tx.billMonth === ym
+                );
+                if (!alreadyExists) {
+                    const [y, m] = ym.split('-').map(Number);
+                    const effDay = getEffectiveDueDay(bill.dueDay, y, m - 1);
+                    const dateStr = `${ym}-${String(effDay).padStart(2, '0')}`;
+                    let migratedId = Number(
+                        `${String(bill.id).slice(-8)}${String(y).slice(-2)}${String(m).padStart(2, '0')}`
+                    );
+                    if (!Number.isFinite(migratedId)) migratedId = Date.now();
+                    while (transactions.some(tx => tx.id === migratedId)) {
+                        migratedId += 1;
+                    }
+
+                    transactions.unshift({
+                        id: migratedId,
+                        date: dateStr,
+                        type: 'expense',
+                        categoryId: bill.categoryId || 'cat_bills',
+                        title: bill.title || 'Регулярний платіж',
+                        amount: roundMoney(bill.amount),
+                        wallet: bill.wallet === 'cash' ? 'cash' : 'card',
+                        billId: bill.id,
+                        billMonth: ym
+                    });
+                }
+            });
+            bill.paidMonths = [];
+        }
+    });
+
     return {
         ...base,
         ...rawData,
@@ -84,10 +152,10 @@ function normalizeStateData(rawData = {}) {
             ...base.initialBalances,
             ...(rawData.initialBalances || {})
         },
-        transactions: Array.isArray(rawData.transactions) ? rawData.transactions : [],
-        bills: Array.isArray(rawData.bills) ? rawData.bills : [],
-        plans: Array.isArray(rawData.plans) ? rawData.plans : [],
-        shopping: Array.isArray(rawData.shopping) ? rawData.shopping : [],
+        transactions,
+        bills,
+        plans,
+        shopping,
         lastModified: Number(rawData.lastModified) || 0
     };
 }
@@ -107,7 +175,6 @@ function saveLocalBackupSnapshot(data) {
     const existing = getLocalBackups();
     const serialized = JSON.stringify(data);
 
-    // Не дублюємо ідентичний зліпок поспіль
     if (existing.length > 0 && JSON.stringify(existing[0].data) === serialized) {
         return;
     }
@@ -122,7 +189,6 @@ function saveLocalBackupSnapshot(data) {
     try {
         localStorage.setItem(key, JSON.stringify(nextList));
     } catch (err) {
-        // Якщо місце в localStorage обмежене — залишаємо лише 2 останні точки
         try {
             localStorage.setItem(key, JSON.stringify(nextList.slice(0, 2)));
         } catch (innerErr) {
@@ -156,7 +222,7 @@ export async function restoreLocalBackup(index) {
 export function exportStateJSON() {
     return JSON.stringify({
         exportedAt: new Date().toISOString(),
-        appVersion: '2.0',
+        appVersion: '2.1',
         data: state
     }, null, 2);
 }
@@ -179,10 +245,6 @@ export function isAppSynced() {
     return isCloudSynced;
 }
 
-export function roundMoney(value) {
-    return Math.round((Number(value) || 0) * 100) / 100;
-}
-
 export function loginUser(email, password) {
     return signInWithEmailAndPassword(auth, email, password);
 }
@@ -201,7 +263,6 @@ export async function saveState({ forceReset = false, allowEmpty = false } = {})
 
     const currentCount = countRecords(state);
 
-    // Запобіжник: блокуємо раптове обнулення без явного видалення або масове стирання за один виклик
     const isSuspiciousWipe = maxKnownRecords > 0 && currentCount === 0 && (!allowEmpty || maxKnownRecords > 1);
     if (!forceReset && isSuspiciousWipe) {
         console.error('Запобіжник даних: заблоковано спробу зберегти порожній стан поверх існуючих записів.');
@@ -285,13 +346,11 @@ export function initCloudSync(onAuthChange, onDataChange, onStatusChange) {
                         emitStatus('synced', 'Синхронізовано');
                     }
                 } else if (!fromCache) {
-                    // Документ справді відсутній на сервері (новий акаунт) — дозволяємо роботу без автоперезапису
                     Object.assign(state, structuredClone(defaultState));
                     isCloudSynced = true;
                     emitStatus('synced', 'Синхронізовано');
                     onDataChange();
                 } else {
-                    // Порожній локальний кеш без відповіді сервера (напр. перший вхід офлайн) — тримаємо блокування
                     emitStatus('offline', 'Очікування мережі...');
                 }
             },
@@ -303,6 +362,7 @@ export function initCloudSync(onAuthChange, onDataChange, onStatusChange) {
     });
 }
 
+// Усі баланси рахуються виключно зі стартових залишків та зафіксованих транзакцій
 export function calculateBalances(yearMonth) {
     let card = roundMoney(state.initialBalances.card);
     let cash = roundMoney(state.initialBalances.cash);
@@ -342,19 +402,6 @@ export function calculateBalances(yearMonth) {
         } else if (tx.type === 'cash_to_card') {
             cash -= amount;
             card += amount;
-        }
-    });
-
-    state.bills.forEach(bill => {
-        if (bill.paidMonths && bill.paidMonths.length > 0) {
-            const billAmount = roundMoney(bill.amount);
-            const totalPaid = roundMoney(billAmount * bill.paidMonths.length);
-            if (bill.wallet === 'cash') cash -= totalPaid;
-            else card -= totalPaid;
-
-            if (bill.paidMonths.includes(yearMonth)) {
-                monthExpense += billAmount;
-            }
         }
     });
 
