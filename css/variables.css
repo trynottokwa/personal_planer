@@ -1,4 +1,6 @@
 :root {
+    color-scheme: dark;
+
     --bg-body: #0d0a12;
     --bg-surface: rgba(25, 20, 34, 0.68);
     --bg-surface-hover: rgba(36, 29, 48, 0.82);
@@ -43,6 +45,8 @@
 }
 
 [data-theme="cream"] {
+    color-scheme: light;
+
     --bg-body: #f7f3f0;
     --bg-surface: rgba(255, 255, 255, 0.68);
     --bg-surface-hover: rgba(255, 255, 255, 0.88);
@@ -81,6 +85,8 @@
 }
 
 [data-theme="mocha"] {
+    color-scheme: dark;
+
     --bg-body: #160e15;
     --bg-surface: rgba(38, 23, 35, 0.66);
     --bg-surface-hover: rgba(52, 31, 48, 0.82);

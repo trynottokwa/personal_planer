@@ -14,16 +14,26 @@ import {
 } from './state.js';
 import { renderCalendar, renderLegend } from './calendar.js';
 
-const now = new Date();
-let currentYear = now.getFullYear();
-let currentMonth = now.getMonth();
-const todayStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-let selectedDate = todayStr;
+function formatLocalDate(dt) {
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+function getTodayStr() {
+    return formatLocalDate(new Date());
+}
+
+function getYesterdayStr() {
+    const dt = new Date();
+    dt.setDate(dt.getDate() - 1);
+    return formatLocalDate(dt);
+}
+
+const initNow = new Date();
+let currentYear = initNow.getFullYear();
+let currentMonth = initNow.getMonth();
+let selectedDate = getTodayStr();
 let activeHorizon = 'today';
 let planSearchQuery = '';
-
-const yesterdayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-const yesterdayStr = `${yesterdayDate.getFullYear()}-${String(yesterdayDate.getMonth() + 1).padStart(2, '0')}-${String(yesterdayDate.getDate()).padStart(2, '0')}`;
 
 let txSearchQuery = '';
 let txFilterPeriod = 'all';
@@ -45,7 +55,8 @@ function escapeHtml(str) {
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 function debounce(fn, delay = 180) {
@@ -56,12 +67,26 @@ function debounce(fn, delay = 180) {
     };
 }
 
+function resetFormPreservingSelects(form, selectIds = []) {
+    const saved = selectIds.map(id => [id, document.getElementById(id)?.value]);
+    form.reset();
+    saved.forEach(([id, val]) => {
+        const el = document.getElementById(id);
+        if (el && val) el.value = val;
+    });
+}
+
 function formatHistoryDayLabel(dateStr) {
-    const [y, m, d] = dateStr.split('-').map(Number);
+    const parts = String(dateStr || '').split('-').map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return dateStr || 'Без дати';
+    const [y, m, d] = parts;
     const dt = new Date(y, m - 1, d);
-    const baseLabel = `${d} ${MONTHS_GENITIVE[m - 1]} ${y}`;
-    if (dateStr === todayStr) return `${baseLabel} • Сьогодні`;
-    if (dateStr === yesterdayStr) return `${baseLabel} • Вчора`;
+    const monthName = MONTHS_GENITIVE[m - 1];
+    if (!monthName) return dateStr;
+
+    const baseLabel = `${d} ${monthName} ${y}`;
+    if (dateStr === getTodayStr()) return `${baseLabel} • Сьогодні`;
+    if (dateStr === getYesterdayStr()) return `${baseLabel} • Вчора`;
     return `${baseLabel} • ${WEEKDAYS_SHORT[dt.getDay()]}`;
 }
 
@@ -74,9 +99,9 @@ function formatBackupTime(ts) {
     return `${dd}.${mm}.${dt.getFullYear()} о ${hh}:${min}`;
 }
 
-document.getElementById('inc-date').value = todayStr;
-document.getElementById('exp-date').value = todayStr;
-document.getElementById('plan-date').value = todayStr;
+document.getElementById('inc-date').value = selectedDate;
+document.getElementById('exp-date').value = selectedDate;
+document.getElementById('plan-date').value = selectedDate;
 
 // --- ПЛАШКА ПОВІДОМЛЕНЬ ТА UNDO ---
 const toastEl = document.getElementById('toast');
@@ -194,28 +219,30 @@ function setSelectedDate(newDateStr) {
 function shiftSelectedDate(deltaDays) {
     const [y, m, d] = selectedDate.split('-').map(Number);
     const dt = new Date(y, m - 1, d + deltaDays);
-    const nextStr = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-    setSelectedDate(nextStr);
+    setSelectedDate(formatLocalDate(dt));
 }
 
 document.getElementById('prev-day-btn').addEventListener('click', () => shiftSelectedDate(-1));
 document.getElementById('next-day-btn').addEventListener('click', () => shiftSelectedDate(1));
-document.getElementById('today-day-btn').addEventListener('click', () => setSelectedDate(todayStr));
+document.getElementById('today-day-btn').addEventListener('click', () => setSelectedDate(getTodayStr()));
 
 // --- 4. ОБРОБНИКИ ФОРМ ---
 document.getElementById('quick-expense-form').addEventListener('submit', (e) => {
     e.preventDefault();
     if (!guardSynced()) return;
+    const amount = roundMoney(document.getElementById('quick-exp-amount').value);
+    if (amount <= 0) return;
+
     state.transactions.unshift({
         id: Date.now(),
         date: selectedDate,
         type: 'expense',
         categoryId: document.getElementById('quick-exp-category').value,
         title: document.getElementById('quick-exp-title').value.trim(),
-        amount: roundMoney(document.getElementById('quick-exp-amount').value),
+        amount,
         wallet: document.getElementById('quick-exp-wallet').value
     });
-    e.target.reset();
+    resetFormPreservingSelects(e.target, ['quick-exp-category', 'quick-exp-wallet']);
     saveState();
     refreshUI();
 });
@@ -235,17 +262,20 @@ document.getElementById('category-form').addEventListener('submit', (e) => {
 document.getElementById('income-form').addEventListener('submit', (e) => {
     e.preventDefault();
     if (!guardSynced()) return;
+    const amount = roundMoney(document.getElementById('inc-amount').value);
+    if (amount <= 0) return;
+
     state.transactions.unshift({
         id: Date.now(),
         date: document.getElementById('inc-date').value,
         type: 'income',
         categoryId: document.getElementById('inc-category').value,
         title: document.getElementById('inc-title').value.trim(),
-        amount: roundMoney(document.getElementById('inc-amount').value),
+        amount,
         extraCosts: roundMoney(document.getElementById('inc-extra').value),
         wallet: document.getElementById('inc-wallet').value
     });
-    e.target.reset();
+    resetFormPreservingSelects(e.target, ['inc-category', 'inc-wallet']);
     document.getElementById('inc-date').value = selectedDate;
     saveState();
     refreshUI();
@@ -269,16 +299,19 @@ expTypeSelect.addEventListener('change', () => {
 document.getElementById('expense-form').addEventListener('submit', (e) => {
     e.preventDefault();
     if (!guardSynced()) return;
+    const amount = roundMoney(document.getElementById('exp-amount').value);
+    if (amount <= 0) return;
+
     state.transactions.unshift({
         id: Date.now(),
         date: document.getElementById('exp-date').value,
         type: expTypeSelect.value,
         categoryId: document.getElementById('exp-category').value,
         title: document.getElementById('exp-title').value.trim(),
-        amount: roundMoney(document.getElementById('exp-amount').value),
+        amount,
         wallet: expWalletSelect.value
     });
-    e.target.reset();
+    resetFormPreservingSelects(e.target, ['exp-category', 'exp-wallet']);
     document.getElementById('exp-date').value = selectedDate;
     expTypeSelect.dispatchEvent(new Event('change'));
     saveState();
@@ -288,16 +321,20 @@ document.getElementById('expense-form').addEventListener('submit', (e) => {
 document.getElementById('bill-form').addEventListener('submit', (e) => {
     e.preventDefault();
     if (!guardSynced()) return;
+    const amount = roundMoney(document.getElementById('bill-amount').value);
+    const dueDay = Math.min(31, Math.max(1, Number(document.getElementById('bill-day').value) || 1));
+    if (amount <= 0) return;
+
     state.bills.push({
         id: Date.now(),
         title: document.getElementById('bill-title').value.trim(),
-        amount: roundMoney(document.getElementById('bill-amount').value),
-        dueDay: Number(document.getElementById('bill-day').value),
+        amount,
+        dueDay,
         categoryId: document.getElementById('bill-category').value,
         wallet: document.getElementById('bill-wallet').value,
         paidMonths: []
     });
-    e.target.reset();
+    resetFormPreservingSelects(e.target, ['bill-category', 'bill-wallet']);
     saveState();
     refreshUI();
 });
@@ -314,18 +351,26 @@ document.querySelectorAll('.horizon-btn').forEach(btn => {
 document.getElementById('plan-form').addEventListener('submit', (e) => {
     e.preventDefault();
     if (!guardSynced()) return;
+    const planDate = document.getElementById('plan-date').value || '';
+
     state.plans.unshift({
         id: Date.now(),
         horizon: activeHorizon,
         title: document.getElementById('plan-title').value.trim(),
-        date: document.getElementById('plan-date').value || '',
+        date: planDate,
         categoryId: document.getElementById('plan-category').value,
         done: false
     });
-    e.target.reset();
+    resetFormPreservingSelects(e.target, ['plan-category']);
     document.getElementById('plan-date').value = selectedDate;
     saveState();
     refreshUI();
+
+    if (planDate && activeHorizon === 'today' && planDate !== getTodayStr()) {
+        showToast(`Задачу додано на ${planDate}`);
+    } else if (!planDate && activeHorizon !== 'all') {
+        showToast('Задачу додано у вкладку «Усі / Без дати»');
+    }
 });
 
 document.getElementById('plan-search').addEventListener('input', debounce((e) => {
@@ -362,9 +407,10 @@ document.getElementById('shopping-form').addEventListener('submit', (e) => {
         title: document.getElementById('shop-title').value.trim(),
         estPrice: roundMoney(document.getElementById('shop-price').value),
         categoryId: document.getElementById('shop-category').value,
-        bought: false
+        bought: false,
+        charged: false
     });
-    e.target.reset();
+    resetFormPreservingSelects(e.target, ['shop-category']);
     saveState();
     refreshUI();
 });
@@ -426,21 +472,26 @@ window.toggleShop = (id) => {
 window.buyAndCharge = (id) => {
     if (!guardSynced()) return;
     const item = state.shopping.find(s => s.id === id);
-    if (!item) return;
+    if (!item || item.charged) return;
+
+    const wallet = document.getElementById('shop-charge-wallet')?.value || 'card';
     item.bought = true;
+    item.charged = true;
+
     if (item.estPrice > 0) {
         state.transactions.unshift({
             id: Date.now(),
-            date: todayStr,
+            date: getTodayStr(),
             type: 'expense',
             categoryId: item.categoryId,
             title: `Покупка: ${item.title}`,
             amount: roundMoney(item.estPrice),
-            wallet: 'card'
+            wallet
         });
     }
     saveState();
     refreshUI();
+    showToast(`Списано (${wallet === 'cash' ? 'Готівка' : 'Картка'}): ${item.estPrice} ₴`);
 };
 
 // --- 6. ТОЧКОВИЙ РЕНДЕР РОЗДІЛІВ ---
@@ -640,15 +691,15 @@ function renderBills(yearMonth) {
 }
 
 function renderPlans(yearMonth) {
-    const [ty, tm, td] = todayStr.split('-').map(Number);
-    const weekEndDate = new Date(ty, tm - 1, td + 7);
-    const weekEndStr = `${weekEndDate.getFullYear()}-${String(weekEndDate.getMonth() + 1).padStart(2, '0')}-${String(weekEndDate.getDate()).padStart(2, '0')}`;
+    const today = getTodayStr();
+    const [ty, tm, td] = today.split('-').map(Number);
+    const weekEndStr = formatLocalDate(new Date(ty, tm - 1, td + 7));
 
     const filteredPlans = state.plans
         .filter(p => {
             if (planSearchQuery && !(p.title || '').toLowerCase().includes(planSearchQuery)) return false;
-            if (activeHorizon === 'today') return p.date === todayStr;
-            if (activeHorizon === 'week') return Boolean(p.date && p.date >= todayStr && p.date <= weekEndStr);
+            if (activeHorizon === 'today') return p.date === today;
+            if (activeHorizon === 'week') return Boolean(p.date && p.date >= today && p.date <= weekEndStr);
             if (activeHorizon === 'month') return Boolean(p.date && p.date.startsWith(yearMonth));
             return true;
         })
@@ -690,7 +741,9 @@ function renderShopping() {
                 </div>
             </div>
             <div class="list-item__actions">
-                ${!item.bought && item.estPrice > 0 ? `<button class="btn-mini" onclick="buyAndCharge(${item.id})">Списати у витрати</button>` : ''}
+                ${item.charged
+                    ? `<span class="muted" style="font-size:0.78rem;">Списано</span>`
+                    : (!item.bought && item.estPrice > 0 ? `<button class="btn-mini" onclick="buyAndCharge(${item.id})">Списати у витрати</button>` : '')}
                 <button class="delete-btn" onclick="openEditModal('shopping', ${item.id})">✎</button>
                 <button class="delete-btn" onclick="deleteShop(${item.id})">✕</button>
             </div>
@@ -851,6 +904,9 @@ export function refreshUI() {
     const yearMonth = getCurrentYearMonth();
     document.getElementById('current-date-subtitle').textContent = yearMonth;
 
+    const quickDateBadge = document.getElementById('quick-exp-date-badge');
+    if (quickDateBadge) quickDateBadge.textContent = `На дату: ${selectedDate}`;
+
     const balances = calculateBalances(yearMonth);
     document.getElementById('balance-card').textContent = `${balances.card} ₴`;
     document.getElementById('balance-cash').textContent = `${balances.cash} ₴`;
@@ -892,40 +948,79 @@ window.openEditModal = (collection, id) => {
     document.getElementById('edit-id').value = id;
     document.getElementById('edit-title').value = item.title;
 
-    document.getElementById('edit-category').innerHTML = state.categories
+    const hasCategory = state.categories.some(c => c.id === item.categoryId);
+    const missingCatOpt = !hasCategory && item.categoryId
+        ? `<option value="${escapeHtml(item.categoryId)}" selected>Видалена категорія</option>`
+        : '';
+
+    document.getElementById('edit-category').innerHTML = missingCatOpt + state.categories
         .map(c => `<option value="${escapeHtml(c.id)}" ${c.id === item.categoryId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`)
         .join('');
 
     const moneyRow = document.getElementById('edit-money-row');
+    const amountInput = document.getElementById('edit-amount');
     const extraWrap = document.getElementById('edit-extra-wrap');
     const dateWrap = document.getElementById('edit-date-wrap');
     const dateInput = document.getElementById('edit-date');
+    const walletWrap = document.getElementById('edit-wallet-wrap');
+    const walletSelect = document.getElementById('edit-wallet');
+
+    dateInput.removeAttribute('min');
+    dateInput.removeAttribute('max');
 
     if (collection === 'transactions') {
         moneyRow.style.display = 'flex';
-        document.getElementById('edit-amount').value = item.amount;
+        amountInput.required = true;
+        amountInput.min = '0.01';
+        amountInput.value = item.amount;
+
         extraWrap.style.display = item.type === 'income' ? 'block' : 'none';
         document.getElementById('edit-extra').value = item.extraCosts || 0;
+
         dateWrap.style.display = 'block';
         dateInput.type = 'date';
+        dateInput.required = true;
         dateInput.value = item.date;
+
+        const isBetweenWallets = item.type === 'card_to_cash' || item.type === 'cash_to_card';
+        walletWrap.style.display = isBetweenWallets ? 'none' : 'block';
+        walletSelect.value = item.wallet === 'cash' ? 'cash' : 'card';
     } else if (collection === 'bills') {
         moneyRow.style.display = 'flex';
+        amountInput.required = true;
+        amountInput.min = '0.01';
+        amountInput.value = item.amount;
         extraWrap.style.display = 'none';
-        document.getElementById('edit-amount').value = item.amount;
+
         dateWrap.style.display = 'block';
         dateInput.type = 'number';
+        dateInput.required = true;
+        dateInput.min = '1';
+        dateInput.max = '31';
         dateInput.value = item.dueDay;
+
+        walletWrap.style.display = 'block';
+        walletSelect.value = item.wallet === 'cash' ? 'cash' : 'card';
     } else if (collection === 'plans') {
         moneyRow.style.display = 'none';
+        amountInput.required = false;
+
         dateWrap.style.display = 'block';
         dateInput.type = 'date';
+        dateInput.required = false;
         dateInput.value = item.date || '';
+
+        walletWrap.style.display = 'none';
     } else if (collection === 'shopping') {
         moneyRow.style.display = 'flex';
+        amountInput.required = false;
+        amountInput.min = '0';
+        amountInput.value = item.estPrice || 0;
         extraWrap.style.display = 'none';
-        document.getElementById('edit-amount').value = item.estPrice || 0;
+
         dateWrap.style.display = 'none';
+        dateInput.required = false;
+        walletWrap.style.display = 'none';
     }
 
     editModal.showModal();
@@ -943,12 +1038,20 @@ document.getElementById('edit-form').addEventListener('submit', (e) => {
     item.categoryId = document.getElementById('edit-category').value;
 
     if (collection === 'transactions') {
-        item.amount = roundMoney(document.getElementById('edit-amount').value);
+        const amount = roundMoney(document.getElementById('edit-amount').value);
+        if (amount <= 0) return;
+        item.amount = amount;
         if (item.type === 'income') item.extraCosts = roundMoney(document.getElementById('edit-extra').value);
         item.date = document.getElementById('edit-date').value;
+        if (item.type !== 'card_to_cash' && item.type !== 'cash_to_card') {
+            item.wallet = document.getElementById('edit-wallet').value;
+        }
     } else if (collection === 'bills') {
-        item.amount = roundMoney(document.getElementById('edit-amount').value);
-        item.dueDay = Number(document.getElementById('edit-date').value);
+        const amount = roundMoney(document.getElementById('edit-amount').value);
+        if (amount <= 0) return;
+        item.amount = amount;
+        item.dueDay = Math.min(31, Math.max(1, Number(document.getElementById('edit-date').value) || 1));
+        item.wallet = document.getElementById('edit-wallet').value;
     } else if (collection === 'plans') {
         item.date = document.getElementById('edit-date').value;
     } else if (collection === 'shopping') {
@@ -1018,7 +1121,7 @@ document.getElementById('export-backup-btn').addEventListener('click', () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `my-space-backup-${todayStr}.json`;
+    link.download = `my-space-backup-${getTodayStr()}.json`;
     link.click();
     URL.revokeObjectURL(url);
     showToast('Резервну копію завантажено');

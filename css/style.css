@@ -858,3 +858,14 @@ input[type="color"] {
     .bento-grid { grid-template-columns: 1fr; }
     .form-row { flex-wrap: wrap; }
 }
+select option {
+    background-color: var(--bg-body);
+    color: var(--text-main);
+}
+
+.select-compact {
+    width: auto;
+    padding: 6px 12px;
+    font-size: 0.82rem;
+    border-radius: 999px;
+}
