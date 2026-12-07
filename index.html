@@ -123,53 +123,28 @@
             </div>
         </section>
 
-        <!-- 2. ФІНАНСИ ТА ЗМІНИ -->
+       <!-- 2. ФІНАНСИ ТА ЗМІНИ -->
         <section id="tab-finance" class="tab-content">
             <div class="bento-grid">
-                <article class="panel" style="margin-top: 20px;">
-             <div class="panel__header">
-                 <div>
-                     <h2>Витрати за категоріями</h2>
-                     <span class="muted" style="font-size: 0.8rem;">Натисни на категорію для фільтрації історії нижче</span>
-                 </div>
-                 <div class="calendar-nav">
-                     <button id="analytics-prev-month" type="button" title="Попередній місяць">←</button>
-                     <span id="analytics-month-label" class="badge">Грудень 2026</span>
-                     <button id="analytics-next-month" type="button" title="Наступний місяць">→</button>
-                 </div>
-             </div>
-             <div class="analytics-summary">
-                 <span class="muted">Усього витрат за місяць</span>
-                 <strong id="analytics-total-spent" class="text-danger">0 ₴</strong>
-             </div>
-             <div id="category-analytics-list" class="analytics-list"></div>
-         </article>
-
-         <article class="panel" style="margin-top: 20px;">
-             <div class="panel__header">
-                 <h2>Історія операцій</h2>
-                 <span id="tx-count-badge" class="badge">0</span>
-             </div>
-             <div class="form-row">
-                 <input type="search" id="tx-search" placeholder="Пошук за назвою...">
-                 <select id="tx-filter-period">
-                     <option value="month" selected>За обраний місяць</option>
-                     <option value="all">За весь час</option>
-                 </select>
-             </div>
-             <div class="form-row">
-                 <select id="tx-filter-type">
-                     <option value="all">Усі операції</option>
-                     <option value="expense">Лише витрати</option>
-                     <option value="income">Лише доходи</option>
-                     <option value="transfers">Перекази та скарбничка</option>
-                 </select>
-                 <select id="tx-filter-category">
-                     <option value="all">Усі категорії</option>
-                 </select>
-             </div>
-             <div id="transactions-list" class="items-list items-list--tall"></div>
-         </article>
+                <article class="panel">
+                    <h2>Додати дохід або робочу зміну</h2>
+                    <form id="income-form" class="stack-form">
+                        <div class="form-row">
+                            <input type="date" id="inc-date" required>
+                            <select id="inc-category" required></select>
+                        </div>
+                        <input type="text" id="inc-title" placeholder="Назва (напр. Зміна, Підробіток)" value="Робоча зміна" required>
+                        <div class="form-row">
+                            <input type="number" step="0.01" min="0.01" inputmode="decimal" id="inc-amount" placeholder="Отримано всього (₴)" required>
+                            <input type="number" step="0.01" min="0" inputmode="decimal" id="inc-extra" placeholder="Супутні витрати (їжа, таксі) ₴">
+                        </div>
+                        <select id="inc-wallet">
+                            <option value="cash">Зарахувати в: Готівка</option>
+                            <option value="card">Зарахувати на: Картка</option>
+                        </select>
+                        <button type="submit" class="btn-primary">+ Зберегти дохід</button>
+                    </form>
+                </article>
 
                 <article class="panel">
                     <h2>Витрата або переказ між рахунками</h2>
@@ -200,14 +175,33 @@
 
             <article class="panel" style="margin-top: 20px;">
                 <div class="panel__header">
+                    <div>
+                        <h2>Витрати за категоріями</h2>
+                        <span class="muted" style="font-size: 0.8rem;">Натисни на категорію для фільтрації історії нижче</span>
+                    </div>
+                    <div class="calendar-nav">
+                        <button id="analytics-prev-month" type="button" title="Попередній місяць">←</button>
+                        <span id="analytics-month-label" class="badge">Грудень 2026</span>
+                        <button id="analytics-next-month" type="button" title="Наступний місяць">→</button>
+                    </div>
+                </div>
+                <div class="analytics-summary">
+                    <span class="muted">Усього витрат за місяць</span>
+                    <strong id="analytics-total-spent" class="text-danger">0 ₴</strong>
+                </div>
+                <div id="category-analytics-list" class="analytics-list"></div>
+            </article>
+
+            <article class="panel" style="margin-top: 20px;">
+                <div class="panel__header">
                     <h2>Історія операцій</h2>
                     <span id="tx-count-badge" class="badge">0</span>
                 </div>
                 <div class="form-row">
                     <input type="search" id="tx-search" placeholder="Пошук за назвою...">
                     <select id="tx-filter-period">
+                        <option value="month" selected>За обраний місяць</option>
                         <option value="all">За весь час</option>
-                        <option value="month">За обраний місяць</option>
                     </select>
                 </div>
                 <div class="form-row">
