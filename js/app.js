@@ -1,6 +1,9 @@
 import {
     state,
-    saveState,
+    generateId,
+    upsertRecord,
+    deleteRecord,
+    saveSettings,
     calculateBalances,
     roundMoney,
     getEffectiveDueDay,
@@ -238,24 +241,24 @@ document.getElementById('prev-day-btn').addEventListener('click', () => shiftSel
 document.getElementById('next-day-btn').addEventListener('click', () => shiftSelectedDate(1));
 document.getElementById('today-day-btn').addEventListener('click', () => setSelectedDate(getTodayStr()));
 
-// --- 4. ОБРОБНИКИ ФОРМ ---
+// --- 4. ОБРОБНИКИ ФОРМ (АТОМАРНІ ЗАПИСИ В ПІДКОЛЕКЦІЇ) ---
 document.getElementById('quick-expense-form').addEventListener('submit', (e) => {
     e.preventDefault();
     if (!guardSynced()) return;
     const amount = roundMoney(document.getElementById('quick-exp-amount').value);
     if (amount <= 0) return;
 
-    state.transactions.unshift({
-        id: Date.now(),
+    const tx = {
+        id: generateId(),
         date: selectedDate,
         type: 'expense',
         categoryId: document.getElementById('quick-exp-category').value,
         title: document.getElementById('quick-exp-title').value.trim(),
         amount,
         wallet: document.getElementById('quick-exp-wallet').value
-    });
+    };
     resetFormPreservingSelects(e.target, ['quick-exp-category', 'quick-exp-wallet']);
-    saveState();
+    upsertRecord('transactions', tx);
     updateFinanceViews();
 });
 
@@ -265,9 +268,9 @@ document.getElementById('category-form').addEventListener('submit', (e) => {
     const name = document.getElementById('cat-name').value.trim();
     const color = document.getElementById('cat-color').value;
     if (!name) return;
-    state.categories.push({ id: 'cat_' + Date.now(), name, color });
+    state.categories.push({ id: 'cat_' + generateId(), name, color });
     e.target.reset();
-    saveState();
+    saveSettings();
     refreshUI();
 });
 
@@ -277,8 +280,8 @@ document.getElementById('income-form').addEventListener('submit', (e) => {
     const amount = roundMoney(document.getElementById('inc-amount').value);
     if (amount <= 0) return;
 
-    state.transactions.unshift({
-        id: Date.now(),
+    const tx = {
+        id: generateId(),
         date: document.getElementById('inc-date').value,
         type: 'income',
         categoryId: document.getElementById('inc-category').value,
@@ -286,10 +289,10 @@ document.getElementById('income-form').addEventListener('submit', (e) => {
         amount,
         extraCosts: roundMoney(document.getElementById('inc-extra').value),
         wallet: document.getElementById('inc-wallet').value
-    });
+    };
     resetFormPreservingSelects(e.target, ['inc-category', 'inc-wallet']);
     document.getElementById('inc-date').value = selectedDate;
-    saveState();
+    upsertRecord('transactions', tx);
     updateFinanceViews();
 });
 
@@ -314,19 +317,19 @@ document.getElementById('expense-form').addEventListener('submit', (e) => {
     const amount = roundMoney(document.getElementById('exp-amount').value);
     if (amount <= 0) return;
 
-    state.transactions.unshift({
-        id: Date.now(),
+    const tx = {
+        id: generateId(),
         date: document.getElementById('exp-date').value,
         type: expTypeSelect.value,
         categoryId: document.getElementById('exp-category').value,
         title: document.getElementById('exp-title').value.trim(),
         amount,
         wallet: expWalletSelect.value
-    });
+    };
     resetFormPreservingSelects(e.target, ['exp-category', 'exp-wallet']);
     document.getElementById('exp-date').value = selectedDate;
     expTypeSelect.dispatchEvent(new Event('change'));
-    saveState();
+    upsertRecord('transactions', tx);
     updateFinanceViews();
 });
 
@@ -337,16 +340,16 @@ document.getElementById('bill-form').addEventListener('submit', (e) => {
     const dueDay = Math.min(31, Math.max(1, Number(document.getElementById('bill-day').value) || 1));
     if (amount <= 0) return;
 
-    state.bills.push({
-        id: Date.now(),
+    const bill = {
+        id: generateId(),
         title: document.getElementById('bill-title').value.trim(),
         amount,
         dueDay,
         categoryId: document.getElementById('bill-category').value,
         wallet: document.getElementById('bill-wallet').value
-    });
+    };
     resetFormPreservingSelects(e.target, ['bill-category', 'bill-wallet']);
-    saveState();
+    upsertRecord('bills', bill);
     updateBillsViews();
 });
 
@@ -364,17 +367,17 @@ document.getElementById('plan-form').addEventListener('submit', (e) => {
     if (!guardSynced()) return;
     const planDate = document.getElementById('plan-date').value || '';
 
-    state.plans.unshift({
-        id: Date.now(),
+    const plan = {
+        id: generateId(),
         horizon: activeHorizon,
         title: document.getElementById('plan-title').value.trim(),
         date: planDate,
         categoryId: document.getElementById('plan-category').value,
         done: false
-    });
+    };
     resetFormPreservingSelects(e.target, ['plan-category']);
     document.getElementById('plan-date').value = selectedDate;
-    saveState();
+    upsertRecord('plans', plan);
     updatePlansViews();
 
     if (planDate && activeHorizon === 'today' && planDate !== getTodayStr()) {
@@ -415,21 +418,22 @@ document.getElementById('tx-filter-category').addEventListener('change', (e) => 
 document.getElementById('shopping-form').addEventListener('submit', (e) => {
     e.preventDefault();
     if (!guardSynced()) return;
-    state.shopping.unshift({
-        id: Date.now(),
+
+    const item = {
+        id: generateId(),
         horizon: activeHorizon,
         title: document.getElementById('shop-title').value.trim(),
         estPrice: roundMoney(document.getElementById('shop-price').value),
         categoryId: document.getElementById('shop-category').value,
         bought: false,
         charged: false
-    });
+    };
     resetFormPreservingSelects(e.target, ['shop-category']);
-    saveState();
+    upsertRecord('shopping', item);
     updateShoppingViews();
 });
 
-// --- 5. ДІЇ З ЕЛЕМЕНТАМИ (З ПІДТРИМКОЮ UNDO ТА ТОЧКОВИМ ОНОВЛЕННЯМ) ---
+// --- 5. ДІЇ З ЕЛЕМЕНТАМИ (АТОМАРНЕ ВИДАЛЕННЯ З ПІДТРИМКОЮ UNDO) ---
 function updateByCollection(collection) {
     if (collection === 'transactions') updateFinanceViews();
     else if (collection === 'bills') updateBillsViews();
@@ -444,13 +448,26 @@ function deleteWithUndo(collection, id, label) {
     const index = list.findIndex(item => item.id === id);
     if (index === -1) return;
 
-    const [removed] = list.splice(index, 1);
-    saveState({ allowEmpty: true });
+    const removed = structuredClone(list[index]);
+
+    if (collection === 'categories') {
+        state.categories.splice(index, 1);
+        saveSettings();
+        refreshUI();
+
+        showToast(`${label} видалено`, () => {
+            state.categories.splice(Math.min(index, state.categories.length), 0, removed);
+            saveSettings();
+            refreshUI();
+        });
+        return;
+    }
+
+    deleteRecord(collection, id);
     updateByCollection(collection);
 
     showToast(`${label} видалено`, () => {
-        state[collection].splice(Math.min(index, state[collection].length), 0, removed);
-        saveState();
+        upsertRecord(collection, removed);
         updateByCollection(collection);
     });
 }
@@ -494,7 +511,7 @@ window.toggleBillPaid = (id, yearMonth) => {
 
     const existingTx = getBillPaymentTx(bill.id, yearMonth);
     if (existingTx) {
-        state.transactions = state.transactions.filter(tx => tx.id !== existingTx.id);
+        deleteRecord('transactions', existingTx.id);
         showToast(`Оплату «${bill.title}» за ${yearMonth} скасовано`);
     } else {
         const today = getTodayStr();
@@ -504,8 +521,8 @@ window.toggleBillPaid = (id, yearMonth) => {
             ? today
             : `${yearMonth}-${String(effDay).padStart(2, '0')}`;
 
-        state.transactions.unshift({
-            id: Date.now(),
+        const tx = {
+            id: generateId(),
             date: txDate,
             type: 'expense',
             categoryId: bill.categoryId || 'cat_bills',
@@ -514,23 +531,20 @@ window.toggleBillPaid = (id, yearMonth) => {
             wallet: bill.wallet === 'cash' ? 'cash' : 'card',
             billId: bill.id,
             billMonth: yearMonth
-        });
+        };
+        upsertRecord('transactions', tx);
         showToast(`Списано платіж «${bill.title}»: ${roundMoney(bill.amount)} ₴`);
     }
 
-    if (Array.isArray(bill.paidMonths) && bill.paidMonths.length) {
-        bill.paidMonths = bill.paidMonths.filter(m => m !== yearMonth);
-    }
-
-    saveState({ allowEmpty: true });
     updateBillsViews();
 };
 
 window.togglePlan = (id) => {
     if (!guardSynced()) return;
     const p = state.plans.find(item => item.id === id);
-    if (p) p.done = !p.done;
-    saveState();
+    if (!p) return;
+    p.done = !p.done;
+    upsertRecord('plans', p);
     renderPlans(getCurrentYearMonth());
     renderDayDetails(selectedDate);
     renderLocalBackups();
@@ -539,8 +553,9 @@ window.togglePlan = (id) => {
 window.toggleShop = (id) => {
     if (!guardSynced()) return;
     const s = state.shopping.find(item => item.id === id);
-    if (s) s.bought = !s.bought;
-    saveState();
+    if (!s) return;
+    s.bought = !s.bought;
+    upsertRecord('shopping', s);
     updateShoppingViews();
 };
 
@@ -552,19 +567,20 @@ window.buyAndCharge = (id) => {
     const wallet = document.getElementById('shop-charge-wallet')?.value || 'card';
     item.bought = true;
     item.charged = true;
+    upsertRecord('shopping', item);
 
     if (item.estPrice > 0) {
-        state.transactions.unshift({
-            id: Date.now(),
+        const tx = {
+            id: generateId(),
             date: getTodayStr(),
             type: 'expense',
             categoryId: item.categoryId,
             title: `Покупка: ${item.title}`,
             amount: roundMoney(item.estPrice),
             wallet
-        });
+        };
+        upsertRecord('transactions', tx);
     }
-    saveState();
     updateFinanceViews();
     renderShopping();
     showToast(`Списано (${wallet === 'cash' ? 'Готівка' : 'Картка'}): ${item.estPrice} ₴`);
@@ -1310,7 +1326,7 @@ document.getElementById('edit-form').addEventListener('submit', (e) => {
     }
 
     editModal.close();
-    saveState();
+    upsertRecord(collection, item);
     updateByCollection(collection);
 });
 
@@ -1361,7 +1377,7 @@ document.getElementById('reconcile-form').addEventListener('submit', (e) => {
     state.initialBalances[walletKey] = roundMoney(actualVal - reconcileDelta);
 
     reconcileModal.close();
-    saveState();
+    saveSettings();
     const ym = getCurrentYearMonth();
     updateKPI(ym);
     renderWalletsReconcile(ym);

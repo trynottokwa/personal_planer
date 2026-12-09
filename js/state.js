@@ -5,8 +5,12 @@ import {
     getFirestore,
     persistentLocalCache,
     persistentMultipleTabManager,
+    collection,
     doc,
     setDoc,
+    deleteDoc,
+    getDocs,
+    writeBatch,
     onSnapshot
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
@@ -34,6 +38,10 @@ try {
     db = getFirestore(app);
 }
 
+const SUBCOLLECTIONS = ['transactions', 'bills', 'plans', 'shopping'];
+const MAX_LOCAL_BACKUPS = 5;
+const BATCH_LIMIT = 450;
+
 const defaultState = {
     categories: [
         { id: 'cat_shift', name: 'Робоча зміна', color: '#34d399' },
@@ -54,25 +62,40 @@ const defaultState = {
 export let state = structuredClone(defaultState);
 
 let currentUser = null;
-let unsubscribeSnapshot = null;
+let unsubscribers = [];
 let isCloudSynced = false;
-let maxKnownRecords = 0;
+let activeWrites = 0;
+let migrationInProgress = false;
 let statusCallback = null;
+let dataChangeCallback = null;
+let notifyTimer = null;
+let backupTimer = null;
+let lastGeneratedId = 0;
 
-const MAX_LOCAL_BACKUPS = 5;
+const pendingBySource = {
+    root: false,
+    transactions: false,
+    bills: false,
+    plans: false,
+    shopping: false
+};
+
+export function generateId() {
+    const now = Date.now();
+    lastGeneratedId = now > lastGeneratedId ? now : lastGeneratedId + 1;
+    return lastGeneratedId;
+}
 
 export function roundMoney(value) {
     return Math.round((Number(value) || 0) * 100) / 100;
 }
 
-// Повертає реальний день оплати з урахуванням коротких місяців (28/29/30 днів)
 export function getEffectiveDueDay(dueDay, year, monthIndex) {
     const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
     const parsed = Number(dueDay) || 1;
     return Math.min(Math.max(1, parsed), daysInMonth);
 }
 
-// Шукає транзакцію оплати конкретного регулярного платежу за обраний місяць
 export function getBillPaymentTx(billId, yearMonth) {
     return state.transactions.find(
         tx => tx.billId === billId && tx.billMonth === yearMonth
@@ -90,6 +113,15 @@ function getBackupStorageKey(uid) {
     return `personal_planer_backups_${uid}`;
 }
 
+function sortCollectionItems(colName, items) {
+    if (colName === 'bills') {
+        items.sort((a, b) => (Number(a.dueDay) || 0) - (Number(b.dueDay) || 0) || Number(a.id) - Number(b.id));
+    } else {
+        items.sort((a, b) => Number(b.id) - Number(a.id));
+    }
+    return items;
+}
+
 function normalizeStateData(rawData = {}) {
     const base = structuredClone(defaultState);
     const transactions = Array.isArray(rawData.transactions)
@@ -105,7 +137,7 @@ function normalizeStateData(rawData = {}) {
         ? rawData.shopping.filter(s => s && typeof s === 'object').map(s => ({ ...s }))
         : [];
 
-    // Автоматична міграція старих оплат із paidMonths у фіксовані транзакції
+    // Переносимо застарілі paidMonths у фіксовані транзакції перед міграцією або імпортом
     bills.forEach(bill => {
         if (Array.isArray(bill.paidMonths) && bill.paidMonths.length > 0) {
             bill.paidMonths.forEach(ym => {
@@ -120,7 +152,7 @@ function normalizeStateData(rawData = {}) {
                     let migratedId = Number(
                         `${String(bill.id).slice(-8)}${String(y).slice(-2)}${String(m).padStart(2, '0')}`
                     );
-                    if (!Number.isFinite(migratedId)) migratedId = Date.now();
+                    if (!Number.isFinite(migratedId)) migratedId = generateId();
                     while (transactions.some(tx => tx.id === migratedId)) {
                         migratedId += 1;
                     }
@@ -144,7 +176,6 @@ function normalizeStateData(rawData = {}) {
 
     return {
         ...base,
-        ...rawData,
         categories: Array.isArray(rawData.categories) && rawData.categories.length
             ? rawData.categories
             : base.categories,
@@ -152,16 +183,51 @@ function normalizeStateData(rawData = {}) {
             ...base.initialBalances,
             ...(rawData.initialBalances || {})
         },
-        transactions,
-        bills,
-        plans,
-        shopping,
+        transactions: sortCollectionItems('transactions', transactions),
+        bills: sortCollectionItems('bills', bills),
+        plans: sortCollectionItems('plans', plans),
+        shopping: sortCollectionItems('shopping', shopping),
         lastModified: Number(rawData.lastModified) || 0
     };
 }
 
 function emitStatus(status, label) {
     if (statusCallback) statusCallback(status, label);
+}
+
+function refreshSyncStatus() {
+    if (!currentUser) {
+        emitStatus('offline', 'Не авторизовано');
+        return;
+    }
+    if (!isCloudSynced) {
+        emitStatus(navigator.onLine ? 'loading' : 'offline', navigator.onLine ? 'Завантаження...' : 'Очікування мережі...');
+        return;
+    }
+
+    const hasPending = activeWrites > 0 || Object.values(pendingBySource).some(Boolean);
+    if (!navigator.onLine) {
+        emitStatus('offline', hasPending ? 'Офлайн (у черзі)' : 'Офлайн-режим');
+    } else if (hasPending) {
+        emitStatus('saving', 'Збереження...');
+    } else {
+        emitStatus('synced', 'Синхронізовано');
+    }
+}
+
+function scheduleDataChange() {
+    clearTimeout(notifyTimer);
+    notifyTimer = setTimeout(() => {
+        if (dataChangeCallback) dataChangeCallback();
+    }, 25);
+}
+
+function scheduleLocalBackup() {
+    if (!currentUser || !isCloudSynced) return;
+    clearTimeout(backupTimer);
+    backupTimer = setTimeout(() => {
+        saveLocalBackupSnapshot(state);
+    }, 800);
 }
 
 function saveLocalBackupSnapshot(data) {
@@ -173,7 +239,15 @@ function saveLocalBackupSnapshot(data) {
 
     const key = getBackupStorageKey(currentUser.uid);
     const existing = getLocalBackups();
-    const serialized = JSON.stringify(data);
+    const cleanCopy = {
+        categories: data.categories,
+        initialBalances: data.initialBalances,
+        transactions: data.transactions,
+        bills: data.bills,
+        plans: data.plans,
+        shopping: data.shopping
+    };
+    const serialized = JSON.stringify(cleanCopy);
 
     if (existing.length > 0 && JSON.stringify(existing[0].data) === serialized) {
         return;
@@ -182,18 +256,204 @@ function saveLocalBackupSnapshot(data) {
     const snapshot = {
         savedAt: Date.now(),
         recordsCount,
-        data: structuredClone(data)
+        data: structuredClone(cleanCopy)
     };
 
     const nextList = [snapshot, ...existing].slice(0, MAX_LOCAL_BACKUPS);
     try {
         localStorage.setItem(key, JSON.stringify(nextList));
-    } catch (err) {
+    } catch {
         try {
             localStorage.setItem(key, JSON.stringify(nextList.slice(0, 2)));
         } catch (innerErr) {
             console.warn('Не вдалося зберегти локальний бекап:', innerErr);
         }
+    }
+}
+
+async function commitOperationsInBatches(operations) {
+    for (let i = 0; i < operations.length; i += BATCH_LIMIT) {
+        const batch = writeBatch(db);
+        const chunk = operations.slice(i, i + BATCH_LIMIT);
+        chunk.forEach(op => {
+            if (op.type === 'set') {
+                batch.set(op.ref, op.data, op.options || {});
+            } else if (op.type === 'delete') {
+                batch.delete(op.ref);
+            }
+        });
+        await batch.commit();
+    }
+}
+
+async function migrateLegacyUserDoc(uid, legacyData) {
+    const normalized = normalizeStateData(legacyData);
+    const ops = [];
+
+    SUBCOLLECTIONS.forEach(colName => {
+        normalized[colName].forEach(item => {
+            const itemId = item.id ?? generateId();
+            const cleanItem = { ...item, id: itemId };
+            ops.push({
+                type: 'set',
+                ref: doc(db, 'users', uid, colName, String(itemId)),
+                data: cleanItem
+            });
+        });
+    });
+
+    ops.push({
+        type: 'set',
+        ref: doc(db, 'users', uid),
+        data: {
+            categories: normalized.categories,
+            initialBalances: normalized.initialBalances,
+            migratedToSubcollections: true,
+            migratedAt: Date.now(),
+            lastModified: Date.now()
+        },
+        options: { merge: true }
+    });
+
+    await commitOperationsInBatches(ops);
+}
+
+async function replaceAllSubcollections(normalized) {
+    if (!currentUser || !isCloudSynced) return false;
+    const uid = currentUser.uid;
+    activeWrites++;
+    refreshSyncStatus();
+
+    try {
+        const ops = [];
+
+        for (const colName of SUBCOLLECTIONS) {
+            const existingSnap = await getDocs(collection(db, 'users', uid, colName));
+            const nextIds = new Set(normalized[colName].map(item => String(item.id)));
+
+            existingSnap.docs.forEach(d => {
+                if (!nextIds.has(d.id)) {
+                    ops.push({ type: 'delete', ref: d.ref });
+                }
+            });
+
+            normalized[colName].forEach(item => {
+                const itemId = item.id ?? generateId();
+                ops.push({
+                    type: 'set',
+                    ref: doc(db, 'users', uid, colName, String(itemId)),
+                    data: { ...item, id: itemId }
+                });
+            });
+        }
+
+        ops.push({
+            type: 'set',
+            ref: doc(db, 'users', uid),
+            data: {
+                categories: normalized.categories,
+                initialBalances: normalized.initialBalances,
+                migratedToSubcollections: true,
+                lastModified: Date.now()
+            },
+            options: { merge: true }
+        });
+
+        await commitOperationsInBatches(ops);
+        Object.assign(state, normalized);
+        scheduleLocalBackup();
+        return true;
+    } catch (err) {
+        console.error('Помилка відновлення бази:', err);
+        emitStatus('error', err.code === 'permission-denied' ? 'Онови Firestore Rules' : 'Помилка відновлення');
+        return false;
+    } finally {
+        activeWrites = Math.max(0, activeWrites - 1);
+        refreshSyncStatus();
+    }
+}
+
+export async function upsertRecord(colName, record) {
+    if (!currentUser || !isCloudSynced) return { ok: false, reason: 'not_synced' };
+    if (!SUBCOLLECTIONS.includes(colName)) return { ok: false, reason: 'invalid_collection' };
+
+    const item = { ...record, id: record.id ?? generateId() };
+    const idx = state[colName].findIndex(el => el.id === item.id);
+    if (idx >= 0) {
+        state[colName][idx] = item;
+    } else {
+        state[colName].unshift(item);
+    }
+    sortCollectionItems(colName, state[colName]);
+    scheduleLocalBackup();
+
+    activeWrites++;
+    refreshSyncStatus();
+
+    try {
+        await setDoc(doc(db, 'users', currentUser.uid, colName, String(item.id)), item);
+        return { ok: true };
+    } catch (err) {
+        console.error(`Помилка збереження у ${colName}:`, err);
+        emitStatus('error', err.code === 'permission-denied' ? 'Онови Firestore Rules' : 'Помилка запису');
+        return { ok: false, reason: err.code || 'write_error' };
+    } finally {
+        activeWrites = Math.max(0, activeWrites - 1);
+        refreshSyncStatus();
+    }
+}
+
+export async function deleteRecord(colName, id) {
+    if (!currentUser || !isCloudSynced) return { ok: false, reason: 'not_synced' };
+    if (!SUBCOLLECTIONS.includes(colName)) return { ok: false, reason: 'invalid_collection' };
+
+    state[colName] = state[colName].filter(el => el.id !== id);
+    scheduleLocalBackup();
+
+    activeWrites++;
+    refreshSyncStatus();
+
+    try {
+        await deleteDoc(doc(db, 'users', currentUser.uid, colName, String(id)));
+        return { ok: true };
+    } catch (err) {
+        console.error(`Помилка видалення з ${colName}:`, err);
+        emitStatus('error', err.code === 'permission-denied' ? 'Онови Firestore Rules' : 'Помилка видалення');
+        return { ok: false, reason: err.code || 'delete_error' };
+    } finally {
+        activeWrites = Math.max(0, activeWrites - 1);
+        refreshSyncStatus();
+    }
+}
+
+export async function saveSettings() {
+    if (!currentUser || !isCloudSynced) return { ok: false, reason: 'not_synced' };
+
+    state.lastModified = Date.now();
+    scheduleLocalBackup();
+
+    activeWrites++;
+    refreshSyncStatus();
+
+    try {
+        await setDoc(
+            doc(db, 'users', currentUser.uid),
+            {
+                categories: state.categories,
+                initialBalances: state.initialBalances,
+                migratedToSubcollections: true,
+                lastModified: state.lastModified
+            },
+            { merge: true }
+        );
+        return { ok: true };
+    } catch (err) {
+        console.error('Помилка збереження налаштувань:', err);
+        emitStatus('error', err.code === 'permission-denied' ? 'Онови Firestore Rules' : 'Помилка запису');
+        return { ok: false, reason: err.code || 'write_error' };
+    } finally {
+        activeWrites = Math.max(0, activeWrites - 1);
+        refreshSyncStatus();
     }
 }
 
@@ -212,18 +472,22 @@ export async function restoreLocalBackup(index) {
     const backups = getLocalBackups();
     const target = backups[index];
     if (!target || !target.data) return false;
-
-    const restored = normalizeStateData(target.data);
-    Object.assign(state, restored);
-    await saveState({ forceReset: true });
-    return true;
+    const normalized = normalizeStateData(target.data);
+    return replaceAllSubcollections(normalized);
 }
 
 export function exportStateJSON() {
     return JSON.stringify({
         exportedAt: new Date().toISOString(),
-        appVersion: '2.1',
-        data: state
+        appVersion: '3.0',
+        data: {
+            categories: state.categories,
+            initialBalances: state.initialBalances,
+            transactions: state.transactions,
+            bills: state.bills,
+            plans: state.plans,
+            shopping: state.shopping
+        }
     }, null, 2);
 }
 
@@ -236,8 +500,8 @@ export async function importStateJSON(jsonString) {
     }
 
     const normalized = normalizeStateData(rawData);
-    Object.assign(state, normalized);
-    await saveState({ forceReset: true });
+    const ok = await replaceAllSubcollections(normalized);
+    if (!ok) throw new Error('Не вдалося записати імпортовані дані в хмару.');
     return true;
 }
 
@@ -251,66 +515,31 @@ export function loginUser(email, password) {
 
 export function logoutUser() {
     isCloudSynced = false;
-    maxKnownRecords = 0;
     return signOut(auth);
 }
 
-export async function saveState({ forceReset = false, allowEmpty = false } = {}) {
-    if (!currentUser || !isCloudSynced) {
-        console.warn('Запис заблоковано: очікується завершення синхронізації з хмарою.');
-        return { ok: false, reason: 'not_synced' };
-    }
-
-    const currentCount = countRecords(state);
-
-    const isSuspiciousWipe = maxKnownRecords > 0 && currentCount === 0 && (!allowEmpty || maxKnownRecords > 1);
-    if (!forceReset && isSuspiciousWipe) {
-        console.error('Запобіжник даних: заблоковано спробу зберегти порожній стан поверх існуючих записів.');
-        emitStatus('error', 'Запис заблоковано');
-        return { ok: false, reason: 'empty_guard' };
-    }
-
-    state.lastModified = Date.now();
-    maxKnownRecords = (forceReset || allowEmpty) ? currentCount : Math.max(maxKnownRecords, currentCount);
-
-    saveLocalBackupSnapshot(state);
-    emitStatus(navigator.onLine ? 'saving' : 'offline', navigator.onLine ? 'Збереження...' : 'Офлайн (у черзі)');
-
-    try {
-        await setDoc(doc(db, 'users', currentUser.uid), state);
-        emitStatus('synced', 'Синхронізовано');
-        return { ok: true };
-    } catch (err) {
-        console.error('Помилка збереження в хмару:', err);
-        emitStatus(navigator.onLine ? 'error' : 'offline', navigator.onLine ? 'Помилка запису' : 'Офлайн (у черзі)');
-        return { ok: false, reason: 'write_error' };
-    }
+function clearListeners() {
+    unsubscribers.forEach(unsub => unsub());
+    unsubscribers = [];
+    Object.keys(pendingBySource).forEach(k => { pendingBySource[k] = false; });
 }
 
 export function initCloudSync(onAuthChange, onDataChange, onStatusChange) {
     statusCallback = onStatusChange || null;
+    dataChangeCallback = onDataChange || null;
 
-    window.addEventListener('online', () => {
-        if (currentUser && isCloudSynced) emitStatus('saving', 'Відновлення зв’язку...');
-    });
-
-    window.addEventListener('offline', () => {
-        if (currentUser) emitStatus('offline', 'Офлайн-режим');
-    });
+    window.addEventListener('online', refreshSyncStatus);
+    window.addEventListener('offline', refreshSyncStatus);
 
     onAuthStateChanged(auth, (user) => {
         currentUser = user;
         isCloudSynced = false;
-        maxKnownRecords = 0;
-
-        if (unsubscribeSnapshot) {
-            unsubscribeSnapshot();
-            unsubscribeSnapshot = null;
-        }
+        migrationInProgress = false;
+        clearListeners();
 
         if (!user) {
             Object.assign(state, structuredClone(defaultState));
-            emitStatus('offline', 'Не авторизовано');
+            refreshSyncStatus();
             onAuthChange(null);
             return;
         }
@@ -318,51 +547,119 @@ export function initCloudSync(onAuthChange, onDataChange, onStatusChange) {
         emitStatus('loading', 'Завантаження...');
         onAuthChange(user);
 
-        const userDocRef = doc(db, 'users', user.uid);
-        unsubscribeSnapshot = onSnapshot(
-            userDocRef,
-            { includeMetadataChanges: true },
-            (docSnap) => {
-                const { fromCache, hasPendingWrites } = docSnap.metadata;
+        const readyFlags = {
+            root: false,
+            transactions: false,
+            bills: false,
+            plans: false,
+            shopping: false
+        };
 
-                if (docSnap.exists()) {
-                    const incoming = normalizeStateData(docSnap.data());
-                    const isFirstSync = !isCloudSynced;
-                    const isExternalUpdate = incoming.lastModified !== state.lastModified;
-
-                    if (isFirstSync || (!hasPendingWrites && isExternalUpdate)) {
-                        Object.assign(state, incoming);
-                        maxKnownRecords = countRecords(state);
-                        isCloudSynced = true;
-                        saveLocalBackupSnapshot(state);
-                        onDataChange();
-                    }
-
-                    if (!navigator.onLine) {
-                        emitStatus('offline', hasPendingWrites ? 'Офлайн (у черзі)' : 'Офлайн-режим');
-                    } else if (hasPendingWrites) {
-                        emitStatus('saving', 'Збереження...');
-                    } else {
-                        emitStatus('synced', 'Синхронізовано');
-                    }
-                } else if (!fromCache) {
-                    Object.assign(state, structuredClone(defaultState));
-                    isCloudSynced = true;
-                    emitStatus('synced', 'Синхронізовано');
-                    onDataChange();
-                } else {
-                    emitStatus('offline', 'Очікування мережі...');
-                }
-            },
-            (err) => {
-                console.error('Помилка читання з хмари:', err);
-                emitStatus('error', 'Помилка синхронізації');
+        const checkAllReady = () => {
+            if (!isCloudSynced && Object.values(readyFlags).every(Boolean)) {
+                isCloudSynced = true;
+                scheduleLocalBackup();
+                scheduleDataChange();
             }
+            refreshSyncStatus();
+        };
+
+        const handleSnapError = (source, err) => {
+            console.error(`Помилка читання ${source}:`, err);
+            emitStatus('error', err.code === 'permission-denied' ? 'Онови Firestore Rules' : 'Помилка синхронізації');
+        };
+
+        // 1. Підписка на профіль користувача (категорії, стартові залишки, прапорець міграції)
+        const userDocRef = doc(db, 'users', user.uid);
+        unsubscribers.push(
+            onSnapshot(
+                userDocRef,
+                { includeMetadataChanges: true },
+                async (docSnap) => {
+                    const { fromCache, hasPendingWrites } = docSnap.metadata;
+                    pendingBySource.root = hasPendingWrites;
+
+                    if (docSnap.exists()) {
+                        const data = docSnap.data();
+
+                        if (!data.migratedToSubcollections) {
+                            if (fromCache) {
+                                emitStatus('offline', 'Очікування мережі для міграції...');
+                                return;
+                            }
+                            if (!migrationInProgress) {
+                                migrationInProgress = true;
+                                emitStatus('saving', 'Оновлення структури бази...');
+                                try {
+                                    await migrateLegacyUserDoc(user.uid, data);
+                                } catch (err) {
+                                    migrationInProgress = false;
+                                    handleSnapError('міграції', err);
+                                }
+                            }
+                            return;
+                        }
+
+                        state.categories = Array.isArray(data.categories) && data.categories.length
+                            ? data.categories
+                            : structuredClone(defaultState.categories);
+                        state.initialBalances = {
+                            ...defaultState.initialBalances,
+                            ...(data.initialBalances || {})
+                        };
+                        state.lastModified = Number(data.lastModified) || 0;
+                        readyFlags.root = true;
+                        checkAllReady();
+                        if (isCloudSynced) {
+                            scheduleLocalBackup();
+                            scheduleDataChange();
+                        }
+                    } else if (!fromCache) {
+                        state.categories = structuredClone(defaultState.categories);
+                        state.initialBalances = structuredClone(defaultState.initialBalances);
+                        readyFlags.root = true;
+                        checkAllReady();
+                    } else {
+                        emitStatus('offline', 'Очікування мережі...');
+                    }
+                },
+                (err) => handleSnapError('профілю', err)
+            )
         );
+
+        // 2. Підписки на 4 окремі підколекції
+        SUBCOLLECTIONS.forEach(colName => {
+            const colRef = collection(db, 'users', user.uid, colName);
+            unsubscribers.push(
+                onSnapshot(
+                    colRef,
+                    { includeMetadataChanges: true },
+                    (querySnap) => {
+                        pendingBySource[colName] = querySnap.metadata.hasPendingWrites;
+
+                        const items = querySnap.docs.map(d => {
+                            const data = d.data();
+                            const rawId = data.id ?? d.id;
+                            const numId = Number(rawId);
+                            return { ...data, id: Number.isFinite(numId) ? numId : rawId };
+                        });
+
+                        state[colName] = sortCollectionItems(colName, items);
+                        readyFlags[colName] = true;
+                        checkAllReady();
+
+                        if (isCloudSynced) {
+                            scheduleLocalBackup();
+                            scheduleDataChange();
+                        }
+                    },
+                    (err) => handleSnapError(colName, err)
+                )
+            );
+        });
     });
 }
 
-// Усі баланси рахуються виключно зі стартових залишків та зафіксованих транзакцій
 export function calculateBalances(yearMonth) {
     let card = roundMoney(state.initialBalances.card);
     let cash = roundMoney(state.initialBalances.cash);
