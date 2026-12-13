@@ -38,7 +38,7 @@ try {
     db = getFirestore(app);
 }
 
-const SUBCOLLECTIONS = ['transactions', 'bills', 'plans', 'shopping'];
+const SUBCOLLECTIONS = ['transactions', 'bills', 'plans', 'shopping', 'notes'];
 const MAX_LOCAL_BACKUPS = 5;
 const BATCH_LIMIT = 450;
 
@@ -56,6 +56,7 @@ const defaultState = {
     bills: [],
     plans: [],
     shopping: [],
+    notes: [],
     lastModified: 0
 };
 
@@ -77,7 +78,8 @@ const pendingBySource = {
     transactions: false,
     bills: false,
     plans: false,
-    shopping: false
+    shopping: false,
+    notes: false
 };
 
 export function generateId() {
@@ -106,7 +108,8 @@ function countRecords(data) {
     return (data.transactions?.length || 0)
         + (data.bills?.length || 0)
         + (data.plans?.length || 0)
-        + (data.shopping?.length || 0);
+        + (data.shopping?.length || 0)
+        + (data.notes?.length || 0);
 }
 
 function getBackupStorageKey(uid) {
@@ -116,6 +119,8 @@ function getBackupStorageKey(uid) {
 function sortCollectionItems(colName, items) {
     if (colName === 'bills') {
         items.sort((a, b) => (Number(a.dueDay) || 0) - (Number(b.dueDay) || 0) || Number(a.id) - Number(b.id));
+    } else if (colName === 'notes') {
+        items.sort((a, b) => (Number(a.z) || 0) - (Number(b.z) || 0) || Number(a.id) - Number(b.id));
     } else {
         items.sort((a, b) => Number(b.id) - Number(a.id));
     }
@@ -136,8 +141,10 @@ function normalizeStateData(rawData = {}) {
     const shopping = Array.isArray(rawData.shopping)
         ? rawData.shopping.filter(s => s && typeof s === 'object').map(s => ({ ...s }))
         : [];
+    const notes = Array.isArray(rawData.notes)
+        ? rawData.notes.filter(n => n && typeof n === 'object').map(n => ({ ...n }))
+        : [];
 
-    // Переносимо застарілі paidMonths у фіксовані транзакції перед міграцією або імпортом
     bills.forEach(bill => {
         if (Array.isArray(bill.paidMonths) && bill.paidMonths.length > 0) {
             bill.paidMonths.forEach(ym => {
@@ -187,6 +194,7 @@ function normalizeStateData(rawData = {}) {
         bills: sortCollectionItems('bills', bills),
         plans: sortCollectionItems('plans', plans),
         shopping: sortCollectionItems('shopping', shopping),
+        notes: sortCollectionItems('notes', notes),
         lastModified: Number(rawData.lastModified) || 0
     };
 }
@@ -245,7 +253,8 @@ function saveLocalBackupSnapshot(data) {
         transactions: data.transactions,
         bills: data.bills,
         plans: data.plans,
-        shopping: data.shopping
+        shopping: data.shopping,
+        notes: data.notes
     };
     const serialized = JSON.stringify(cleanCopy);
 
@@ -403,6 +412,43 @@ export async function upsertRecord(colName, record) {
     }
 }
 
+export async function saveManyRecords(colName, items) {
+    if (!currentUser || !isCloudSynced) return { ok: false, reason: 'not_synced' };
+    if (!SUBCOLLECTIONS.includes(colName) || !Array.isArray(items) || !items.length) {
+        return { ok: false, reason: 'invalid_args' };
+    }
+
+    const ops = items.map(record => {
+        const item = { ...record, id: record.id ?? generateId() };
+        const idx = state[colName].findIndex(el => el.id === item.id);
+        if (idx >= 0) state[colName][idx] = item;
+        else state[colName].unshift(item);
+        return {
+            type: 'set',
+            ref: doc(db, 'users', currentUser.uid, colName, String(item.id)),
+            data: item
+        };
+    });
+
+    sortCollectionItems(colName, state[colName]);
+    scheduleLocalBackup();
+
+    activeWrites++;
+    refreshSyncStatus();
+
+    try {
+        await commitOperationsInBatches(ops);
+        return { ok: true };
+    } catch (err) {
+        console.error(`Помилка масового збереження у ${colName}:`, err);
+        emitStatus('error', err.code === 'permission-denied' ? 'Онови Firestore Rules' : 'Помилка запису');
+        return { ok: false, reason: err.code || 'write_error' };
+    } finally {
+        activeWrites = Math.max(0, activeWrites - 1);
+        refreshSyncStatus();
+    }
+}
+
 export async function deleteRecord(colName, id) {
     if (!currentUser || !isCloudSynced) return { ok: false, reason: 'not_synced' };
     if (!SUBCOLLECTIONS.includes(colName)) return { ok: false, reason: 'invalid_collection' };
@@ -479,14 +525,15 @@ export async function restoreLocalBackup(index) {
 export function exportStateJSON() {
     return JSON.stringify({
         exportedAt: new Date().toISOString(),
-        appVersion: '3.0',
+        appVersion: '3.1',
         data: {
             categories: state.categories,
             initialBalances: state.initialBalances,
             transactions: state.transactions,
             bills: state.bills,
             plans: state.plans,
-            shopping: state.shopping
+            shopping: state.shopping,
+            notes: state.notes
         }
     }, null, 2);
 }
@@ -552,7 +599,8 @@ export function initCloudSync(onAuthChange, onDataChange, onStatusChange) {
             transactions: false,
             bills: false,
             plans: false,
-            shopping: false
+            shopping: false,
+            notes: false
         };
 
         const checkAllReady = () => {
@@ -569,7 +617,6 @@ export function initCloudSync(onAuthChange, onDataChange, onStatusChange) {
             emitStatus('error', err.code === 'permission-denied' ? 'Онови Firestore Rules' : 'Помилка синхронізації');
         };
 
-        // 1. Підписка на профіль користувача (категорії, стартові залишки, прапорець міграції)
         const userDocRef = doc(db, 'users', user.uid);
         unsubscribers.push(
             onSnapshot(
@@ -627,7 +674,6 @@ export function initCloudSync(onAuthChange, onDataChange, onStatusChange) {
             )
         );
 
-        // 2. Підписки на 4 окремі підколекції
         SUBCOLLECTIONS.forEach(colName => {
             const colRef = collection(db, 'users', user.uid, colName);
             unsubscribers.push(

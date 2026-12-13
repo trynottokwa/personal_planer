@@ -18,6 +18,7 @@ import {
     importStateJSON
 } from './state.js';
 import { renderCalendar, renderLegend } from './calendar.js';
+import { initNotesModule, renderNotesBoard } from './notes.js';
 
 function formatLocalDate(dt) {
     return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -439,6 +440,7 @@ function updateByCollection(collection) {
     else if (collection === 'bills') updateBillsViews();
     else if (collection === 'plans') updatePlansViews();
     else if (collection === 'shopping') updateShoppingViews();
+    else if (collection === 'notes') { renderNotesBoard(); renderLocalBackups(); }
     else refreshUI();
 }
 
@@ -1194,6 +1196,7 @@ export function refreshUI() {
     renderBills(yearMonth);
     renderPlans(yearMonth);
     renderShopping();
+    renderNotesBoard();
     renderLocalBackups();
     renderCalendarView();
     renderDayDetails(selectedDate);
@@ -1451,6 +1454,13 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
 document.getElementById('logout-btn').addEventListener('click', () => {
     logoutUser();
     toggleMenu(false);
+});
+
+initNotesModule({
+    guardSynced,
+    showToast,
+    deleteNote: (id) => deleteWithUndo('notes', id, 'Стікер'),
+    onNotesChanged: () => renderLocalBackups()
 });
 
 initCloudSync(

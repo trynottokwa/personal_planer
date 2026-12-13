@@ -6,8 +6,8 @@
     <title>Мій Простір — Планер та Фінанси</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/variables.css?v=5">
-    <link rel="stylesheet" href="css/style.css?v=5">
+    <link rel="stylesheet" href="css/variables.css?v=6">
+    <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
 
@@ -24,6 +24,7 @@
             <button class="nav-item" data-tab="finance">Фінанси та робочі зміни</button>
             <button class="nav-item" data-tab="bills">Обов'язкові платежі</button>
             <button class="nav-item" data-tab="planner">Планер та Покупки</button>
+            <button class="nav-item" data-tab="notes">Дошка нотаток</button>
             <button class="nav-item" data-tab="settings">Категорії та Рахунки</button>
         </nav>
 
@@ -299,6 +300,39 @@
             </div>
         </section>
 
+        <!-- 4.5 ДОШКА НОТАТОК (СТІКЕРИ) -->
+     <section id="tab-notes" class="tab-content">
+         <article class="panel">
+             <div class="panel__header notes-header">
+                 <div style="display: flex; align-items: center; gap: 10px;">
+                     <h2>Дошка нотаток</h2>
+                     <span id="notes-count-badge" class="badge">0</span>
+                 </div>
+                 <div class="notes-header__actions">
+                     <button type="button" id="tidy-notes-btn" class="btn-outline" style="width: auto;">Упорядкувати</button>
+                     <button type="button" id="add-note-btn" class="btn-primary">+ Новий стікер</button>
+                 </div>
+             </div>
+
+             <div class="notes-toolbar">
+                 <input type="search" id="notes-search" placeholder="Пошук по стікерах...">
+                 <div id="notes-color-filter" class="notes-color-filter" aria-label="Фільтр за кольором">
+                     <button type="button" class="note-filter-btn active" data-color="all">Усі</button>
+                     <button type="button" class="note-filter-btn note-swatch note-swatch--yellow" data-color="yellow" title="Жовті"></button>
+                     <button type="button" class="note-filter-btn note-swatch note-swatch--lavender" data-color="lavender" title="Лавандові"></button>
+                     <button type="button" class="note-filter-btn note-swatch note-swatch--pink" data-color="pink" title="Рожеві"></button>
+                     <button type="button" class="note-filter-btn note-swatch note-swatch--mint" data-color="mint" title="М'ятні"></button>
+                     <button type="button" class="note-filter-btn note-swatch note-swatch--peach" data-color="peach" title="Персикові"></button>
+                     <button type="button" class="note-filter-btn note-swatch note-swatch--sky" data-color="sky" title="Блакитні"></button>
+                 </div>
+             </div>
+
+             <div id="notes-board-viewport" class="notes-board-viewport">
+                 <div id="notes-board" class="notes-board"></div>
+             </div>
+         </article>
+     </section>
+
         <!-- 5. НАЛАШТУВАННЯ КАТЕГОРІЙ, БАЛАНСІВ ТА БЕКАПІВ -->
         <section id="tab-settings" class="tab-content">
             <div class="bento-grid">
@@ -411,6 +445,36 @@
         </form>
     </dialog>
 
+    <!-- МОДАЛЬНЕ ВІКНО СТІКЕРА -->
+ <dialog id="note-modal" class="modal">
+     <form id="note-form" class="stack-form">
+         <div class="panel__header">
+             <h2 id="note-modal-title">Новий стікер</h2>
+             <button type="button" id="close-note-modal-btn" class="delete-btn">✕</button>
+         </div>
+
+         <input type="hidden" id="note-id">
+         <input type="hidden" id="note-color" value="yellow">
+
+         <input type="text" id="note-title" placeholder="Заголовок (необов'язково)">
+         <textarea id="note-text" class="note-textarea" rows="5" placeholder="Напиши думку, ідею або нагадування..."></textarea>
+
+         <div class="note-picker-row">
+             <span class="muted" style="font-size: 0.85rem;">Колір стікера:</span>
+             <div id="note-color-picker" class="note-swatches">
+                 <button type="button" class="note-swatch note-swatch--yellow active" data-color="yellow" title="Жовтий"></button>
+                 <button type="button" class="note-swatch note-swatch--lavender" data-color="lavender" title="Лавандовий"></button>
+                 <button type="button" class="note-swatch note-swatch--pink" data-color="pink" title="Рожевий"></button>
+                 <button type="button" class="note-swatch note-swatch--mint" data-color="mint" title="М'ятний"></button>
+                 <button type="button" class="note-swatch note-swatch--peach" data-color="peach" title="Персиковий"></button>
+                 <button type="button" class="note-swatch note-swatch--sky" data-color="sky" title="Блакитний"></button>
+             </div>
+         </div>
+
+         <button type="submit" class="btn-primary">Зберегти стікер</button>
+     </form>
+ </dialog>
+
     <!-- ПЛАШКА ПОВІДОМЛЕНЬ ТА UNDO -->
     <div id="toast" class="toast" role="status" aria-live="polite">
         <span id="toast-message"></span>
@@ -431,6 +495,6 @@
         </article>
     </div>
 
-    <script type="module" src="js/app.js?v=5"></script>
+    <script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>
