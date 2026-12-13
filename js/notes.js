@@ -1,4 +1,4 @@
-import { state, generateId, upsertRecord, saveManyRecords } from './state.js';
+import { state, generateId, upsertRecord, saveManyRecords } from './state.js?v=7';
 
 const NOTE_COLORS = ['yellow', 'lavender', 'pink', 'mint', 'peach', 'sky'];
 const MONTHS_SHORT = ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру'];
