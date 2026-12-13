@@ -1,4 +1,4 @@
-import { state, getEffectiveDueDay } from './state.js?v=7';
+import { state, getEffectiveDueDay } from './state.js?v=9';
 
 const MONTH_NAMES = [
     'Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень',

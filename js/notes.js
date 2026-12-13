@@ -1,4 +1,4 @@
-import { state, generateId, upsertRecord, saveManyRecords } from './state.js?v=7';
+import { state, generateId, upsertRecord, saveManyRecords } from './state.js?v=9';
 
 const NOTE_COLORS = ['yellow', 'lavender', 'pink', 'mint', 'peach', 'sky'];
 const MONTHS_SHORT = ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру'];
@@ -248,6 +248,8 @@ export function initNotesModule(callbacks = {}) {
             return;
         }
 
+        let writePromise = null;
+
         if (idVal) {
             const existing = state.notes.find(n => n.id === Number(idVal));
             if (existing) {
@@ -258,7 +260,7 @@ export function initNotesModule(callbacks = {}) {
                     color,
                     updatedAt: Date.now()
                 };
-                upsertRecord('notes', updated);
+                writePromise = upsertRecord('notes', updated);
             }
         } else {
             const pos = getNextCascadePosition();
@@ -275,12 +277,20 @@ export function initNotesModule(callbacks = {}) {
                 pinned: false,
                 updatedAt: Date.now()
             };
-            upsertRecord('notes', created);
+            writePromise = upsertRecord('notes', created);
         }
 
         modal.close();
         renderNotesBoard();
         deps.onNotesChanged?.();
+
+        if (writePromise) {
+            writePromise.then((res) => {
+                if (res && !res.ok) {
+                    deps.showToast(`Помилка збереження стікера (${res.reason})`);
+                }
+            });
+        }
     });
 
     // Кнопки на картках (закріпити / редагувати / видалити)
