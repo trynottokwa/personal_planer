@@ -327,26 +327,32 @@ export function initNotesModule(callbacks = {}) {
     });
 
     // Вільне перетягування (миша — за всю картку, сенсор — за верхню смужку)
+    // Забороняємо стандартне перетягування браузера
+    board.addEventListener('dragstart', (e) => {
+        if (e.target.closest('.sticky-note')) e.preventDefault();
+    });
+
+    // Вільне перетягування за будь-яку частину стікера (ПК і телефон)
     board.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+
         const card = e.target.closest('.sticky-note');
         if (!card) return;
         if (e.target.closest('button')) return;
-        if (e.pointerType === 'touch' && !e.target.closest('.sticky-note__bar')) return;
         if (!deps.guardSynced()) return;
 
-        const id = Number(card.dataset.id);
-        const note = state.notes.find(n => n.id === id);
+        const note = state.notes.find(n => String(n.id) === String(card.dataset.id));
         if (!note) return;
 
-        card.setPointerCapture(e.pointerId);
+        const activePointerId = e.pointerId;
         isDraggingNote = true;
 
         const maxZ = getMaxZ();
         const nextZ = (Number(note.z) || 1) < maxZ ? maxZ + 1 : (Number(note.z) || 1);
         const startMouseX = e.clientX;
         const startMouseY = e.clientY;
-        const startX = Number.isFinite(Number(note.x)) ? Number(note.x) : 24;
-        const startY = Number.isFinite(Number(note.y)) ? Number(note.y) : 28;
+        const startX = Number.isFinite(Number(note.x)) ? Number(note.x) : (parseFloat(card.style.left) || 16);
+        const startY = Number.isFinite(Number(note.y)) ? Number(note.y) : (parseFloat(card.style.top) || 20);
 
         let curX = startX;
         let curY = startY;
@@ -356,19 +362,21 @@ export function initNotesModule(callbacks = {}) {
         card.style.zIndex = String((note.pinned ? 1000 : 0) + nextZ);
 
         const onMove = (ev) => {
+            if (ev.pointerId !== activePointerId) return;
             const dx = ev.clientX - startMouseX;
             const dy = ev.clientY - startMouseY;
             if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
-            curX = Math.max(12, Math.round(startX + dx));
-            curY = Math.max(12, Math.round(startY + dy));
+            curX = Math.max(8, Math.round(startX + dx));
+            curY = Math.max(8, Math.round(startY + dy));
             card.style.left = `${curX}px`;
             card.style.top = `${curY}px`;
         };
 
-        const onEnd = () => {
-            card.removeEventListener('pointermove', onMove);
-            card.removeEventListener('pointerup', onEnd);
-            card.removeEventListener('pointercancel', onEnd);
+        const onEnd = (ev) => {
+            if (ev.pointerId !== activePointerId) return;
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onEnd);
+            window.removeEventListener('pointercancel', onEnd);
             card.classList.remove('is-dragging');
             isDraggingNote = false;
 
@@ -382,8 +390,8 @@ export function initNotesModule(callbacks = {}) {
             }
         };
 
-        card.addEventListener('pointermove', onMove);
-        card.addEventListener('pointerup', onEnd);
-        card.addEventListener('pointercancel', onEnd);
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onEnd);
+        window.addEventListener('pointercancel', onEnd);
     });
 }

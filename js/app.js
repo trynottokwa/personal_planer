@@ -18,7 +18,7 @@ import {
     importStateJSON
  } from './state.js?v=9';
 import { renderCalendar, renderLegend } from './calendar.js?v=9';
-import { initNotesModule, renderNotesBoard } from './notes.js?v=9';
+import { initNotesModule, renderNotesBoard } from './notes.js?v=10';
 
 function formatLocalDate(dt) {
     return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
